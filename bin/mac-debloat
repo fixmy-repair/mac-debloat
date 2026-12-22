@@ -245,6 +245,7 @@ def main():
             )
 
     restore = commands.add_parser("restore-plan", help="Inspect historical asset restoration mappings")
+    restore.add_argument("--deep", action="store_true", help="Measure current content and metadata fingerprints")
     restore.add_argument("--output")
     restore.add_argument("--summary", action="store_true")
 
@@ -263,7 +264,7 @@ def main():
     validate_profiles(ROOT, build)
 
     if args.command == "restore-plan":
-        result = build_restore_plan(Path.home() / ".mac-debloat", build)
+        result = build_restore_plan(Path.home() / ".mac-debloat", build, deep=args.deep)
         if args.summary:
             result.pop("operations")
         emit(result, args.output)
