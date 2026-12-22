@@ -16,7 +16,7 @@ esac
 echo "Building native evidence fixtures (sanitizers: $sanitizers)"
 /usr/bin/xcrun clang -std=c11 -D_DARWIN_C_SOURCE -Wall -Wextra -Werror \
     -g -fsanitize="$sanitizers" -fno-sanitize-recover=all -fno-omit-frame-pointer \
-    "$src/manifest_reader.c" "$src/directory_reader.c" "$src/trust_checks.c" \
+    "$src/manifest_reader.c" "$src/directory_reader.c" "$src/trust_checks.c" "$src/trusted_child.c" \
     "$src/test_manifest_reader.c" -o "$work/test-manifest"
 /usr/bin/python3 -c 'import subprocess, sys; subprocess.run([sys.argv[1]], check=True, timeout=30)' "$work/test-manifest"
 echo "Native evidence fixtures passed"
