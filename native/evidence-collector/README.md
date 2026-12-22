@@ -34,3 +34,12 @@ A missing or incompatible ancestor fails closed; do not change system directory
 permissions to make it pass. This policy is not yet validated on a provisioned
 installation. It does not authenticate callers, verify mount provenance or migrate
 legacy backups. Existing home-directory backups remain untrusted imports.
+
+## Provisioning boundary
+
+The synthetic md_provision_child primitive is not an installer. Production
+provisioning must use a separately authorized, fixed-path operation, with a
+root-owned executable and independently validated ancestors. Effective UID zero
+alone is not caller authentication. Existing objects are never repaired or
+removed automatically. A failed validation after mkdirat may leave a directory
+behind. Do not run the fixture executable with sudo.
