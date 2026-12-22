@@ -71,6 +71,8 @@ def analyze_allocation(plan):
             len(members) == len(group["members"])
         )
 
+        same_device = len({item['device'] for item in members}) == 1
+        single_links = all(item['linkCount'] == 1 for item in members)
         allocated = sum(
             item["allocatedBytes"]
             for item in members
@@ -81,13 +83,15 @@ def analyze_allocation(plan):
                 item["allocatedBytes"]
                 for item in members
             )
-            if complete and members
+            if complete and members and same_device and single_links
             else 0
         )
 
         groups.append({
             "sha256": group["sha256"],
             "complete": complete,
+            "sameDevice": same_device,
+            "singleLinks": single_links,
             "members": members,
             "allocatedBytes": allocated,
             "potentialAllocatedSavings": potential,
