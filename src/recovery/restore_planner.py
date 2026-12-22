@@ -1,5 +1,7 @@
 """Construct an observational asset restoration plan, never an executor."""
 from recovery.reconciliation import reconcile_manifests
+from recovery.asset_metadata import inspect_metadata
+from recovery.metadata_validation import compare_metadata
 
 
 def build_restore_plan(root, build):
@@ -22,8 +24,24 @@ def build_restore_plan(root, build):
             blockers.append("Original destination occupied or unsafe")
         if record["multipleRecoveryCopies"]:
             blockers.append("Multiple historical copies require selection")
+        metadata = None
+        comparison = None
+        if record["backupState"] == "directory" and "backup" in record:
+            try:
+                metadata = inspect_metadata(record["backup"])
+                comparison = compare_metadata(record, metadata)
+                blockers.extend(comparison["differences"])
+                category = metadata["classification"]
+                if category != "conventional":
+                    blockers.append("Specialized asset policy: " + category)
+            except (OSError, ValueError, RuntimeError, TypeError) as error:
+                blockers.append("Asset metadata inspection failed: " + str(error))
+        else:
+            blockers.append("Asset metadata unavailable")
         operations.append({
             **record,
+            "observedMetadata": metadata,
+            "metadataComparison": comparison,
             "status": "blocked",
             "blockers": blockers,
             "executionAuthorized": False,
