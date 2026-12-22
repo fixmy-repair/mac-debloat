@@ -3,6 +3,7 @@
 #include "trust_checks.h"
 #include "trusted_child.h"
 #include "trusted_root.h"
+#include "directory_provision.h"
 #include <sys/acl.h>
 #include <membership.h>
 #include <errno.h>
@@ -153,6 +154,23 @@ int main(void) {
         fprintf(stderr, "fixed recovery root unavailable at %s: %s (errno=%d, status=%d)\n",
                 diagnostic.component, strerror(diagnostic.error), diagnostic.error, (int)diagnostic.status);
     }
+    fprintf(stderr, "fixture: synthetic provisioning\n");
+    mode_t old_mask = umask(077);
+    int provisioned = md_provision_child(root, "provisioned", getuid());
+    assert(provisioned >= 0);
+    assert(close(provisioned) == 0);
+    provisioned = md_provision_child(root, "provisioned", getuid());
+    assert(provisioned >= 0);
+    assert(fchmod(provisioned, 0755) == 0);
+    assert(close(provisioned) == 0);
+    assert(md_provision_child(root, "provisioned", getuid()) == -1);
+    assert(md_provision_child(root, "../escape", getuid()) == -1);
+    assert(md_provision_child(root, "forbidden", 0) == -1);
+    assert(symlinkat("provisioned", root, "alias") == 0);
+    assert(md_provision_child(root, "alias", getuid()) == -1);
+    assert(unlinkat(root, "alias", 0) == 0);
+    assert(unlinkat(root, "provisioned", AT_REMOVEDIR) == 0);
+    umask(old_mask);
     fprintf(stderr, "fixture: directory trust\n");
     assert(md_check_regular_file(root, getuid()) == -1);
     if (md_check_directory(root, getuid()) != 0) {
