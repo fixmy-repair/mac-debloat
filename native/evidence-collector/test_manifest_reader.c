@@ -61,8 +61,11 @@ int main(void) {
     assert(md_read_manifest(root, getuid(), &data, &length) == -1);
     assert(unlinkat(root, "manifest.json", 0) == 0);
     fprintf(stderr, "fixture: directory validation\n");
-    assert(md_open_backup(root, "../escape") == -1);
-    assert(md_open_backup(root, "coresuggestions-20261221-221548/") == -1);
+    assert(md_open_backup(root, "../escape", getuid()) == -1);
+    assert(md_open_backup(root, "coresuggestions-20261221-221548/", getuid()) == -1);
+    assert(mkdirat(root, "coresuggestions-20261221-221548", 0700) == 0);
+    assert(md_open_backup(root, "coresuggestions-20261221-221548", getuid()) == -1);
+    assert(unlinkat(root, "coresuggestions-20261221-221548", AT_REMOVEDIR) == 0);
     fprintf(stderr, "fixture: trusted child traversal\n");
     assert(mkdirat(root, "child", 0700) == 0);
     int child = md_open_trusted_child(root, "child", getuid(), getuid());
