@@ -1,6 +1,8 @@
 """Current observations only; no historical integrity or restore authorization."""
 from pathlib import Path
-from itertools import combinations
+from itertools import combinations, islice
+
+MAX_PAIR_COMPARISONS = 128
 from recovery.fingerprint_differences import compare_records
 from recovery.fingerprint import fingerprint_tree
 from recovery.metadata import fingerprint_metadata
@@ -32,16 +34,20 @@ def compare_copies(operations):
             continue
         measured = [m["fingerprints"] for m in members if m.get("fingerprints")]
         complete = len(measured) == len(members)
-        content_matches = len({(m["content"]["algorithm"], m["content"]["sha256"]) for m in measured}) == 1 if complete else None
-        metadata_matches = len({(m["metadata"]["algorithm"], m["metadata"]["sha256"]) for m in measured}) == 1 if complete else None
+        comparable = complete and all(len({m[k]["algorithm"] for m in measured}) == 1 for k in ("content", "metadata"))
+        content_matches = len({(m["content"]["algorithm"], m["content"]["sha256"]) for m in measured}) == 1 if comparable else None
+        metadata_matches = len({(m["metadata"]["algorithm"], m["metadata"]["sha256"]) for m in measured}) == 1 if comparable else None
         classification = (
             "incomplete-evidence" if not complete else
+            "incomparable-algorithms" if not comparable else
             "content-variant" if not content_matches else
             "metadata-variant" if not metadata_matches else
             "exact-fingerprint-match"
         )
         differences = []
-        for left, right in combinations(members, 2):
+        pair_count = len(members) * (len(members) - 1) // 2
+        pairs = islice(combinations(members, 2), MAX_PAIR_COMPARISONS) if comparable else ()
+        for left, right in pairs:
             a = (left.get("fingerprints") or {}).get("_comparisonRecords")
             b = (right.get("fingerprints") or {}).get("_comparisonRecords")
             if a is None or b is None:
@@ -55,6 +61,8 @@ def compare_copies(operations):
             })
         results.append({
             "pairDifferences": differences,
+            "pairComparisonLimit": MAX_PAIR_COMPARISONS,
+            "pairComparisonsTruncated": comparable and pair_count > MAX_PAIR_COMPARISONS,
             "classification": classification,
             "original": original,
             "copies": len(members),
