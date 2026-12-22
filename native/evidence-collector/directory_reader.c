@@ -1,5 +1,5 @@
 #include "directory_reader.h"
-#include "trust_checks.h"
+#include "trusted_child.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <string.h>
@@ -23,26 +23,15 @@ static int allowed(const char *name) {
     return 0;
 }
 
-int md_open_backup(int recovery_fd, const char *name) {
+int md_open_backup(int recovery_fd, const char *name, uid_t recovery_owner) {
     if (!allowed(name)) { errno = EINVAL; return -1; }
-    int fd = openat(recovery_fd, name,
-                    O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    int fd = md_open_trusted_child(recovery_fd, name, recovery_owner, 0);
     if (fd < 0) return -1;
-    struct stat opened, named;
-    int error;
-    if (fstat(fd, &opened) < 0 ||
-        fstatat(recovery_fd, name, &named, AT_SYMLINK_NOFOLLOW) < 0) {
-        error = errno;
-    } else if (!S_ISDIR(opened.st_mode) || opened.st_uid != 0 ||
-               (opened.st_mode & 0777) != 0700 ||
-               opened.st_dev != named.st_dev || opened.st_ino != named.st_ino ||
-               opened.st_mode != named.st_mode || opened.st_uid != named.st_uid) {
-        error = EPERM;
-    } else if (md_check_directory(fd, 0) < 0) {
-        error = errno;
-    } else {
-        return fd;
-    }
+    struct stat st;
+    int error = 0;
+    if (fstat(fd, &st) < 0) error = errno;
+    else if ((st.st_mode & 07777) != 0700) error = EPERM;
+    if (!error) return fd;
     (void)close(fd);
     errno = error;
     return -1;
