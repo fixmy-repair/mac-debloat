@@ -25,4 +25,6 @@ jobs:
           /usr/bin/python3 -m compileall -q src tests bin/mac-debloat
           /bin/bash -n build-native.sh
       - name: Native evidence fixtures
+        env:
+          MD_SANITIZERS: address,undefined
         run: /bin/bash test-native-evidence.sh
