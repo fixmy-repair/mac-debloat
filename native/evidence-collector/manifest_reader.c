@@ -23,13 +23,20 @@ int md_read_manifest(int directory_fd, uint8_t **output, size_t *length) {
     *output = NULL;
     *length = 0;
     struct stat before, after, named;
+    struct stat candidate;
+    if (fstatat(directory_fd, "manifest.json", &candidate, AT_SYMLINK_NOFOLLOW) < 0)
+        return -1;
+    if (!S_ISREG(candidate.st_mode) || candidate.st_nlink != 1 ||
+        candidate.st_size < 0 || candidate.st_size > LIMIT) {
+        errno = EINVAL; return -1;
+    }
     int fd = openat(directory_fd, "manifest.json",
                     O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) return -1;
     uint8_t *data = NULL;
     int error = 0;
     if (fstat(fd, &before) < 0) { error = errno; goto fail; }
-    if (!S_ISREG(before.st_mode) || before.st_nlink != 1 ||
+    if (!same(&candidate, &before) || !S_ISREG(before.st_mode) || before.st_nlink != 1 ||
         before.st_size < 0 || before.st_size > LIMIT) {
         error = EINVAL; goto fail;
     }
