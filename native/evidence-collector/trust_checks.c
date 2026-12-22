@@ -5,19 +5,22 @@
 
 int md_check_directory(int fd, uid_t owner) {
     struct stat st;
-    if (fstat(fd, &st) < 0) return -1;
-    if (!S_ISDIR(st.st_mode) || st.st_uid != owner ||
-        (st.st_mode & (S_IWGRP | S_IWOTH))) {
-        errno = EPERM;
-        return -1;
+    filesec_t security = filesec_init();
+    if (!security) return -1;
+    int error = 0;
+    int present = 0;
+    if (fstatx_np(fd, &st, security) < 0) {
+        error = errno;
+    } else if (!S_ISDIR(st.st_mode) || st.st_uid != owner ||
+               (st.st_mode & (S_IWGRP | S_IWOTH))) {
+        error = EPERM;
+    } else if (filesec_query_property(security, FILESEC_ACL, &present) < 0) {
+        error = errno;
+    } else if (present) {
+        /* Conservatively reject any recorded ACL, even an empty one. */
+        error = EPERM;
     }
-    acl_t acl = acl_get_fd_np(fd, ACL_TYPE_EXTENDED);
-    if (!acl) return -1;
-    acl_entry_t entry;
-    int result = acl_get_entry(acl, ACL_FIRST_ENTRY, &entry);
-    int saved = errno;
-    acl_free(acl);
-    if (result == 0) return 0;
-    errno = result == 1 ? EPERM : saved;
-    return -1;
+    filesec_free(security);
+    if (error) { errno = error; return -1; }
+    return 0;
 }
