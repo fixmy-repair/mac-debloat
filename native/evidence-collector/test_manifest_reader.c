@@ -27,6 +27,11 @@ int main(void) {
     int fd = openat(root, "manifest.json", O_WRONLY | O_CREAT | O_EXCL, 0600);
     assert(fd >= 0);
     assert(write(fd, "{}", 2) == 2);
+    assert(md_check_regular_file(fd, getuid()) == 0);
+    assert(md_check_regular_file(fd, 0) == -1);
+    assert(fchmod(fd, 0660) == 0);
+    assert(md_check_regular_file(fd, getuid()) == -1);
+    assert(fchmod(fd, 0600) == 0);
     assert(close(fd) == 0);
     assert(md_read_manifest(root, &data, &length) == 0);
     assert(length == 2 && memcmp(data, "{}", 2) == 0);
@@ -54,6 +59,7 @@ int main(void) {
     assert(md_open_backup(root, "../escape") == -1);
     assert(md_open_backup(root, "coresuggestions-20261221-221548/") == -1);
     fprintf(stderr, "fixture: directory trust\n");
+    assert(md_check_regular_file(root, getuid()) == -1);
     if (md_check_directory(root, getuid()) != 0) {
         perror("directory trust: expected ACL-free fixture");
         abort();
