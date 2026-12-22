@@ -12,5 +12,5 @@ src="$root/native/evidence-collector"
     -g -fsanitize=address,undefined -fno-omit-frame-pointer \
     "$src/manifest_reader.c" "$src/directory_reader.c" \
     "$src/test_manifest_reader.c" -o "$work/test-manifest"
-"$work/test-manifest"
+/usr/bin/python3 -c 'import subprocess, sys; subprocess.run([sys.argv[1]], check=True, timeout=30)' "$work/test-manifest"
 echo "Native evidence fixtures passed"
