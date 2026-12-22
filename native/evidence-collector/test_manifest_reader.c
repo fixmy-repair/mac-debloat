@@ -1,5 +1,7 @@
 #include "manifest_reader.h"
 #include "directory_reader.h"
+#include "trust_checks.h"
+#include <sys/acl.h>
 #include <assert.h>
 #include <stdio.h>
 #include <fcntl.h>
@@ -49,6 +51,17 @@ int main(void) {
     fprintf(stderr, "fixture: directory validation\n");
     assert(md_open_backup(root, "../escape") == -1);
     assert(md_open_backup(root, "coresuggestions-20261221-221548/") == -1);
+    fprintf(stderr, "fixture: directory trust\n");
+    assert(md_check_directory(root, getuid()) == 0);
+    assert(md_check_directory(root, 0) == -1);
+    assert(fchmod(root, 0770) == 0);
+    assert(md_check_directory(root, getuid()) == -1);
+    assert(fchmod(root, 0700) == 0);
+    acl_t acl = acl_from_text("!#acl 1\ngroup:everyone:allow:list\n");
+    assert(acl != NULL);
+    assert(acl_set_fd_np(root, acl, ACL_TYPE_EXTENDED) == 0);
+    assert(acl_free(acl) == 0);
+    assert(md_check_directory(root, getuid()) == -1);
     assert(close(root) == 0);
     assert(rmdir(dir) == 0);
     return 0;
