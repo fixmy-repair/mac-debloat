@@ -1,6 +1,7 @@
 #include "manifest_reader.h"
 #include "directory_reader.h"
 #include "trust_checks.h"
+#include "trusted_child.h"
 #include <sys/acl.h>
 #include <membership.h>
 #include <errno.h>
@@ -62,6 +63,23 @@ int main(void) {
     fprintf(stderr, "fixture: directory validation\n");
     assert(md_open_backup(root, "../escape") == -1);
     assert(md_open_backup(root, "coresuggestions-20261221-221548/") == -1);
+    fprintf(stderr, "fixture: trusted child traversal\n");
+    assert(mkdirat(root, "child", 0700) == 0);
+    int child = md_open_trusted_child(root, "child", getuid(), getuid());
+    assert(child >= 0);
+    assert(close(child) == 0);
+    assert(md_open_trusted_child(root, "child", getuid(), 0) == -1);
+    assert(md_open_trusted_child(root, "child", 0, getuid()) == -1);
+    assert(md_open_trusted_child(root, "..", getuid(), getuid()) == -1);
+    assert(md_open_trusted_child(root, "child/", getuid(), getuid()) == -1);
+    assert(md_open_trusted_child(root, "/tmp", getuid(), getuid()) == -1);
+    assert(md_open_trusted_child(root, "", getuid(), getuid()) == -1);
+    assert(symlinkat("child", root, "alias") == 0);
+    assert(md_open_trusted_child(root, "alias", getuid(), getuid()) == -1);
+    assert(unlinkat(root, "alias", 0) == 0);
+    assert(fchmodat(root, "child", 0770, 0) == 0);
+    assert(md_open_trusted_child(root, "child", getuid(), getuid()) == -1);
+    assert(unlinkat(root, "child", AT_REMOVEDIR) == 0);
     fprintf(stderr, "fixture: directory trust\n");
     assert(md_check_regular_file(root, getuid()) == -1);
     if (md_check_directory(root, getuid()) != 0) {
