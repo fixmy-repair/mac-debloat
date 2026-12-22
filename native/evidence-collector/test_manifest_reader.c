@@ -2,6 +2,8 @@
 #include "directory_reader.h"
 #include "trust_checks.h"
 #include <sys/acl.h>
+#include <membership.h>
+#include <errno.h>
 #include <assert.h>
 #include <stdio.h>
 #include <fcntl.h>
@@ -60,11 +62,24 @@ int main(void) {
     assert(fchmod(root, 0770) == 0);
     assert(md_check_directory(root, getuid()) == -1);
     assert(fchmod(root, 0700) == 0);
-    acl_t acl = acl_from_text("!#acl 1\ngroup:everyone:allow:list\n");
+    /* Construct a real Darwin ACE without relying on text parser syntax. */
+    acl_t acl = acl_init(1);
     assert(acl != NULL);
+    acl_entry_t entry;
+    uuid_t principal;
+    assert(mbr_uid_to_uuid(getuid(), principal) == 0);
+    assert(acl_create_entry(&acl, &entry) == 0);
+    assert(acl_set_tag_type(entry, ACL_EXTENDED_ALLOW) == 0);
+    assert(acl_set_qualifier(entry, principal) == 0);
+    acl_permset_t permissions;
+    assert(acl_get_permset(entry, &permissions) == 0);
+    assert(acl_add_perm(permissions, ACL_LIST_DIRECTORY) == 0);
+    assert(acl_set_permset(entry, permissions) == 0);
     assert(acl_set_fd_np(root, acl, ACL_TYPE_EXTENDED) == 0);
     assert(acl_free(acl) == 0);
+    errno = 0;
     assert(md_check_directory(root, getuid()) == -1);
+    assert(errno == EPERM);
     assert(close(root) == 0);
     assert(rmdir(dir) == 0);
     return 0;
