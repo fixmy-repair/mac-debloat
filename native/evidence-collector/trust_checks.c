@@ -2,6 +2,7 @@
 #include <errno.h>
 #include <sys/acl.h>
 #include <sys/stat.h>
+#include <sys/fcntl.h>
 
 int md_check_directory(int fd, uid_t owner) {
     struct stat st;
