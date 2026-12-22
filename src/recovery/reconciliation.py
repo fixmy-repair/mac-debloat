@@ -5,6 +5,21 @@ from recovery.manifests import read_manifest
 from recovery.inventory import collect_recovery
 
 
+def backup_kind(category):
+    # Naming convention only, not validation of backup contents.
+    if category in {"apps"}:
+        return "applications"
+    if category in {"analytics"}:
+        return "preferences"
+    if category in {"uaf"}:
+        return "subscription-database"
+    if category in {"siri-assets", "siri-recognition", "siri-recognition-final",
+                    "premium-voices", "unsubscribed-assets", "coresuggestions",
+                    "photos-curated-music"}:
+        return "asset-quarantine"
+    return "unknown"
+
+
 def inspect_path(value):
     p = Path(value)
     # Inspect every existing component, including dangling symlinks.
@@ -27,7 +42,14 @@ def reconcile_manifests(root):
     errors = list(inventory["errors"])
     records = []
     missing_manifests = []
+    other_backups = []
     for backup in inventory["backups"]:
+        kind = backup_kind(backup["category"])
+        if kind != "asset-quarantine":
+            other_backups.append({"name": backup["name"], "kind": kind,
+                                  "classificationBasis": "directory-name",
+                                  "executionAuthorized": False})
+            continue
         if not backup["manifests"]:
             missing_manifests.append(backup["name"])
         for manifest in backup["manifests"]:
@@ -57,6 +79,7 @@ def reconcile_manifests(root):
         "executionAuthorized": False,
         "records": records,
         "missingManifests": missing_manifests,
+        "otherBackups": other_backups,
         "errors": errors,
         "summary": {
             "mappings": len(records),
