@@ -55,6 +55,10 @@ def build_restore_plan(root, build, deep=False):
             "blockers": blockers,
             "executionAuthorized": False,
         })
+    comparisons = compare_copies(operations) if deep else []
+    for operation in operations:
+        if operation["fingerprints"] is not None:
+            operation["fingerprints"].pop("_comparisonRecords", None)
     return {
         "schemaVersion": 1,
         "build": build,
@@ -72,7 +76,7 @@ def build_restore_plan(root, build, deep=False):
         },
         "operations": operations,
         "deepInspection": deep,
-        "copyComparisons": compare_copies(operations) if deep else [],
+        "copyComparisons": comparisons,
         "errors": evidence["errors"],
         "missingManifests": evidence["missingManifests"],
         "otherBackups": evidence.get("otherBackups", []),
