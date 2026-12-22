@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "supportedBuilds": ["26B118"],
+  "defaultPolicy": "deny-unlisted-mutations",
+  "protected": {
+    "allDomains": [
+      "com.apple.siriactionsd",
+      "com.apple.toolkitd",
+      "com.apple.Spotlight",
+      "com.apple.corespotlightd",
+      "com.apple.metadata.mds",
+      "com.apple.mobileassetd",
+      "com.apple.assetsubscriptiond",
+      "com.apple.softwareupdated",
+      "com.apple.modelcatalogd",
+      "com.apple.modelmanagerd",
+      "com.apple.triald",
+      "com.apple.coreduetd",
+      "com.apple.contextstored",
+      "com.apple.ContextStoreAgent",
+      "com.apple.BiomeAgent",
+      "com.apple.biomed",
+      "com.apple.knowledge-agent",
+      "com.apple.proactived",
+      "com.apple.textcontextd",
+      "com.apple.uarppersonalizationd",
+      "com.apple.biometricsd",
+      "com.apple.biometrickitd",
+      "com.apple.mediaanalysisd",
+      "com.apple.accessibility.axassetsd",
+      "com.apple.coreaudiod",
+      "com.apple.audiomxd",
+      "com.apple.audioaccessoryd",
+      "com.apple.bluetoothd",
+      "com.apple.analyticsd",
+      "com.apple.osanalyticshelper",
+      "com.apple.symptomsd",
+      "com.apple.symptomsd-diag",
+      "com.apple.usbctelemetryd",
+      "com.apple.logd"
+    ],
+    "gui": [],
+    "user": [],
+    "system": [
+      "com.apple.corespeechd",
+      "com.apple.corespeechd_system"
+    ]
+  },
+  "deferred": [
+    "com.apple.siri.context.service"
+  ],
+  "protectedMachServices": [
+    "com.apple.siri.VoiceShortcuts.xpc",
+    "com.apple.shortcuts.systemshortcutservice.runner",
+    "com.apple.siriactionsd.xpc",
+    "com.apple.toolkitd.xpc",
+    "com.apple.mobileassetd.v2",
+    "com.apple.siri.uaf.subscription.service"
+  ]
+}

@@ -1,0 +1,48 @@
+# Python generated files
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+
+# Native build artifacts
+/bin/uafctl
+/bin/resolve-alias
+*.o
+*.dSYM/
+
+# Private system inventory and recovery evidence
+/reports/
+/manifests/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Local configuration
+.env
+.env.*
+.DS_Store
+
+# Temporary files
+*.tmp
+*.swp
+
+# Unreviewed historical implementations
+/docs/legacy/
+
+# Local recovery archives
+*.asset/
+*.dmg
+*.tar
+*.tar.gz
+*.zip
+
+# Machine-specific diagnostic evidence
+*.log
+*.locker
+*.state
+
+# Editor settings
+.vscode/
+.idea/

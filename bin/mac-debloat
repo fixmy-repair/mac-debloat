@@ -1,0 +1,453 @@
+#!/usr/bin/python3
+
+import argparse
+import json
+import os
+import platform
+import pwd
+import subprocess
+import sys
+import uuid
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+sys.path.insert(0, str(ROOT / "src"))
+
+from core.policy import validate_profiles
+from core.planner import create_plan
+from inventory.system import collect_system
+from inventory.uaf import collect_uaf
+from subscriptions.planner import plan_subscriptions
+from subscriptions.analysis import analyze_dependencies
+from assets.inventory import collect_assets
+from assets.atomic import collect_atomic
+from assets.reconcile import reconcile_atomic
+from assets.analysis import analyze_assets
+from recovery.inventory import collect_recovery
+from recovery.duplicates import collect_duplicates
+from recovery.clone_planner import plan_clones
+from recovery.allocation import analyze_allocation
+from recovery.catalog import build_catalog
+
+VERSION = "0.6.1-dev"
+
+def current_owner_uuid():
+    username = pwd.getpwuid(os.getuid()).pw_name
+
+    output = subprocess.check_output(
+        [
+            "/usr/bin/dscl",
+            ".",
+            "-read",
+            f"/Users/{username}",
+            "GeneratedUID"
+        ],
+        text=True,
+        timeout=15
+    ).strip()
+
+    key, separator, value = output.partition(":")
+
+    if key != "GeneratedUID" or not separator:
+        raise RuntimeError("Unexpected user UUID response")
+
+    return str(uuid.UUID(value.strip())).upper()
+
+def current_build():
+    return subprocess.check_output(
+        ["/usr/bin/sw_vers", "-buildVersion"],
+        text=True,
+        timeout=15
+    ).strip()
+
+def emit(data, output=None):
+    content = json.dumps(data, indent=2) + "\n"
+
+    if output:
+        destination = Path(output).expanduser()
+
+        with destination.open("x") as stream:
+            stream.write(content)
+
+        print(f"Report saved: {destination}")
+    else:
+        print(content, end="")
+
+def collect_inventory():
+    inventory = collect_system()
+
+    inventory["system"]["ownerUUID"] = (
+        current_owner_uuid()
+    )
+
+    inventory["uaf"] = collect_uaf()
+
+    return inventory
+
+def combined_plan(inventory):
+    result = create_plan(ROOT, inventory)
+
+    uaf_plan = plan_subscriptions(
+        ROOT,
+        inventory["system"]["build"],
+        inventory["uaf"],
+        inventory["system"]["ownerUUID"]
+    )
+
+    result["operations"].extend(
+        uaf_plan["operations"]
+    )
+
+    result["warnings"].extend(
+        uaf_plan["warnings"]
+    )
+
+    operations = result["operations"]
+
+    result["summary"] = {
+        "totalOperations": len(operations),
+        "satisfied": sum(
+            op["status"] == "satisfied"
+            for op in operations
+        ),
+        "pending": sum(
+            op["status"] == "pending"
+            for op in operations
+        ),
+        "warnings": len(result["warnings"])
+    }
+
+    result["uaf"] = {
+        "databaseVersion":
+            inventory["uaf"]["databaseVersion"],
+        "integrity":
+            inventory["uaf"]["integrity"],
+        "subscriptionCount":
+            inventory["uaf"]["subscriptionCount"],
+        "assetSetCount":
+            inventory["uaf"]["assetSetCount"],
+        "ownerCount":
+            len(inventory["uaf"]["owners"]),
+        "subscriptionPlanning":
+            uaf_plan["summary"]
+    }
+
+    result["notEvaluated"] = [
+        "Asset payloads",
+        "Native alias dependency resolution",
+        "Subscription removal impact simulation",
+        "Live Mach service dependencies",
+        "APFS snapshot readiness",
+        "Backup integrity"
+    ]
+
+    return result
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Version-aware macOS debloat utility"
+    )
+
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=VERSION
+    )
+
+    commands = parser.add_subparsers(
+        dest="command",
+        required=True
+    )
+
+    commands.add_parser(
+        "validate-policy",
+        help="Validate policy files"
+    )
+
+    audit = commands.add_parser(
+        "audit",
+        help="Collect read-only system and UAF inventory"
+    )
+
+    audit.add_argument("--output")
+
+    plan = commands.add_parser(
+        "plan",
+        help="Generate a read-only operation plan"
+    )
+
+    plan.add_argument("--output")
+
+    plan.add_argument(
+        "--summary",
+        action="store_true"
+    )
+
+    status = commands.add_parser(
+        "status",
+        help="Summarize current debloat state"
+    )
+
+    status.add_argument("--output")
+
+    for name, description in (
+        ("dependencies", "Resolve asset dependencies"),
+        ("reconcile", "Reconcile dependency graph"),
+        ("simulate", "Simulate subscription removal")
+    ):
+        command = commands.add_parser(
+            name, help=description
+        )
+        command.add_argument("--output")
+        command.add_argument(
+            "--summary",
+            action="store_true"
+        )
+
+    for name, description in (
+        ("assets", "Inventory physical MobileAssets"),
+        ("atomic", "Inventory atomic configurations and locks"),
+        ("atomic-reconcile", "Reconcile atomic instances"),
+        ("correlate", "Correlate physical and atomic assets")
+    ):
+        command = commands.add_parser(
+            name, help=description
+        )
+
+        command.add_argument("--output")
+        command.add_argument(
+            "--summary",
+            action="store_true"
+        )
+
+    for name, description in (
+        ("recovery", "Inventory recovery backups"),
+        ("duplicates", "Fingerprint duplicate assets"),
+        ("clone-plan", "Simulate APFS storage optimization"),
+        ("recovery-catalog", "Consolidate recovery evidence")
+    ):
+        command = commands.add_parser(
+            name, help=description
+        )
+
+        command.add_argument("--output")
+        command.add_argument(
+            "--summary",
+            action="store_true"
+        )
+
+        if name == "recovery-catalog":
+            command.add_argument(
+                "--deep",
+                action="store_true"
+            )
+
+    args = parser.parse_args()
+
+    if platform.system() != "Darwin":
+        raise RuntimeError("macOS is required")
+
+    if os.geteuid() == 0:
+        raise RuntimeError(
+            "Run as the logged-in desktop user"
+        )
+
+    build = current_build()
+
+    validate_profiles(ROOT, build)
+
+    if args.command == "validate-policy":
+        emit(validate_profiles(ROOT, build))
+        return 0
+
+    if args.command in {
+        "recovery", "duplicates",
+        "clone-plan", "recovery-catalog"
+    }:
+        base = Path.home() / ".mac-debloat"
+
+        if args.command == "recovery":
+            result = collect_recovery(base)
+            passed = not result["errors"]
+
+        elif args.command == "duplicates":
+            result = collect_duplicates(base)
+            passed = not result["errors"]
+
+        elif args.command == "clone-plan":
+            duplicates = collect_duplicates(base)
+            plan = plan_clones(duplicates)
+            allocation = analyze_allocation(plan)
+
+            result = {
+                "schemaVersion": 1,
+                "mode": "simulation-only",
+                "executionAuthorized": False,
+                "summary": allocation["summary"],
+                "plan": plan,
+                "allocation": allocation,
+                "errors": (
+                    duplicates["errors"]
+                    + allocation["errors"]
+                )
+            }
+
+            passed = not result["errors"]
+
+        else:
+            result = build_catalog(
+                base, deep=args.deep
+            )
+
+            passed = not result["blockers"]
+
+        result["build"] = build
+
+        if args.summary:
+            result = {
+                "schemaVersion": result["schemaVersion"],
+                "build": build,
+                "mode": result["mode"],
+                "executionAuthorized": False,
+                "status": (
+                    "passed" if passed else "blocked"
+                ),
+                "summary": result["summary"],
+                "errors": result.get("errors", []),
+                "blockers": result.get("blockers", [])
+            }
+
+        emit(result, args.output)
+
+        return 0 if passed else 2
+
+    if args.command in {
+        "assets", "atomic",
+        "atomic-reconcile", "correlate"
+    }:
+        if args.command == "assets":
+            result = collect_assets()
+            passed = not result["errors"]
+
+        elif args.command == "atomic":
+            result = collect_atomic()
+            passed = not result["errors"]
+
+        elif args.command == "atomic-reconcile":
+            result = reconcile_atomic(
+                collect_atomic()
+            )
+            passed = result["status"] == "matched"
+
+        else:
+            analysis = analyze_assets()
+            result = analysis["correlation"]
+            passed = analysis["status"] == "passed"
+
+        result["build"] = build
+
+        if args.summary:
+            result = {
+                "schemaVersion": result["schemaVersion"],
+                "build": build,
+                "mode": "read-only",
+                "executionAuthorized": False,
+                "status": "passed" if passed else "blocked",
+                "summary": result["summary"],
+                "errors": result.get("errors", []),
+                "differences": result.get("differences", [])
+            }
+
+        emit(result, args.output)
+
+        return 0 if passed else 2
+
+    if args.command in {
+        "dependencies", "reconcile", "simulate"
+    }:
+        analysis = analyze_dependencies(
+            ROOT,
+            build,
+            current_owner_uuid()
+        )
+
+        if args.command == "dependencies":
+            result = analysis["graph"]
+
+            if args.summary:
+                result = {
+                    "schemaVersion": result["schemaVersion"],
+                    "build": result["build"],
+                    "summary": result["summary"]
+                }
+
+        elif args.command == "reconcile":
+            result = analysis["reconciliation"]
+
+        else:
+            result = analysis["simulation"]
+
+            if result is None:
+                result = {
+                    "status": "blocked",
+                    "reason": "Unreconciled dependency graph",
+                    "executionAuthorized": False
+                }
+
+            elif args.summary:
+                result = {
+                    "schemaVersion": result["schemaVersion"],
+                    "build": result["build"],
+                    "status": result["status"],
+                    "executionAuthorized": False,
+                    "summary": result["summary"],
+                    "blockers": result["blockers"]
+                }
+
+        emit(result, args.output)
+
+        return 0 if analysis["status"] == "passed" else 2
+
+    inventory = collect_inventory()
+
+    if inventory["system"]["build"] != build:
+        raise RuntimeError(
+            "System build changed during inventory"
+        )
+
+    if args.command == "audit":
+        emit(inventory, args.output)
+        return 0
+
+    result = combined_plan(inventory)
+
+    if args.command == "status":
+        result.pop("operations")
+
+        result["storage"] = {
+            "availableGiB": round(
+                inventory["storage"]["availableBytes"]
+                / (1024 ** 3), 2
+            ),
+            "totalGiB": round(
+                inventory["storage"]["totalBytes"]
+                / (1024 ** 3), 2
+            )
+        }
+
+        result["system"] = inventory["system"]
+
+    elif args.command == "plan" and args.summary:
+        result.pop("operations")
+
+    emit(result, args.output)
+
+    return 2 if result["warnings"] else 0
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        sys.exit(1)

@@ -1,0 +1,34 @@
+{
+  "profile": "protected-shortcuts",
+  "validatedBuild": "26B118",
+  "services": [
+    {
+      "label": "com.apple.siriactionsd",
+      "domain": "gui",
+      "policy": "preserve",
+      "requiredFor": [
+        "Shortcuts CLI",
+        "Shortcut execution",
+        "System automations",
+        "VoiceShortcuts XPC",
+        "Shortcut database access"
+      ],
+      "machServices": [
+        "com.apple.siri.VoiceShortcuts.xpc",
+        "com.apple.shortcuts.systemshortcutservice.runner",
+        "com.apple.siriactionsd.xpc"
+      ],
+      "validation": {
+        "functionalTestsPassed": 7,
+        "unwantedSubscriptionsRestored": 0,
+        "rebootValidated": true,
+        "validatedAt": "2026-12-22T05:48:16.835297+00:00"
+      }
+    },
+    {
+      "label": "com.apple.toolkitd",
+      "domain": "gui",
+      "policy": "preserve"
+    }
+  ]
+}

@@ -1,0 +1,106 @@
+# mac-debloat
+
+A version-aware macOS inspection, debloat planning,
+dependency analysis and recovery utility.
+
+## Development status
+
+Version: 0.6.1-dev
+
+The current primary CLI is read-only.
+Native research utilities may expose mutation commands,
+but those commands are not integrated into an authorized
+execution workflow.
+
+## Validated environment
+
+- macOS 27.2
+- Build 26B118
+- Apple Silicon arm64
+- APFS
+- Python 3 standard library
+- Objective-C native framework interoperability
+
+Unsupported macOS builds are rejected by policy.
+
+## Design principles
+
+- Deny unlisted mutations.
+- Preserve essential operating system infrastructure.
+- Resolve dependencies before proposing removals.
+- Reconcile subscription graphs against stored requirements.
+- Preserve independent recovery information.
+- Separate inspection, planning and execution.
+- Fail closed when evidence is incomplete.
+- Never assume matching filenames imply matching contents.
+- Never assume logical storage equals reclaimable storage.
+
+## Build native utilities
+
+    ./build-native.sh
+
+## Usage
+
+    ./bin/mac-debloat --help
+    ./bin/mac-debloat validate-policy
+    ./bin/mac-debloat audit
+    ./bin/mac-debloat status
+    ./bin/mac-debloat plan --summary
+
+### Subscription analysis
+
+    ./bin/mac-debloat dependencies
+    ./bin/mac-debloat reconcile --summary
+    ./bin/mac-debloat simulate --summary
+
+### Physical asset analysis
+
+    ./bin/mac-debloat assets --summary
+    ./bin/mac-debloat atomic --summary
+    ./bin/mac-debloat atomic-reconcile --summary
+    ./bin/mac-debloat correlate --summary
+
+### Recovery analysis
+
+    ./bin/mac-debloat recovery --summary
+    ./bin/mac-debloat duplicates --summary
+    ./bin/mac-debloat clone-plan --summary
+    ./bin/mac-debloat recovery-catalog --summary
+    ./bin/mac-debloat recovery-catalog --deep --summary
+
+Deep recovery scans may read several gigabytes of data.
+
+## Exit codes
+
+- 0: Requested checks passed.
+- 1: Execution or validation error.
+- 2: Warnings, incomplete evidence or blocked authorization.
+
+## Regression tests
+
+    PYTHONPATH=src /usr/bin/python3 \
+      -m unittest discover -s tests -v
+
+## Security and recovery
+
+The current utility does not authorize permanent backup
+deletion or replacement.
+
+Historical system modifications were performed separately
+during controlled research on a specific macOS build.
+
+System Integrity Protection, authenticated root and
+FileVault changes affect platform security and must not
+be treated as ordinary installation prerequisites.
+
+APFS snapshots do not independently protect all Data
+volume configuration and recovery information.
+
+An independent verified backup and tested restoration
+procedure are required before destructive operations.
+
+## Privacy
+
+Generated reports, local recovery manifests, database
+backups and machine-specific evidence are excluded
+from version control.

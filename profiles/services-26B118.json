@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "supportedBuilds": ["26B118"],
+  "profiles": {
+    "consumer-applications": {
+      "gui": [
+        "com.apple.imagent",
+        "com.apple.facetimemessagestored",
+        "com.apple.telephonyutilities.callservicesd",
+        "com.apple.callintelligenced",
+        "com.apple.cloudphotod",
+        "com.apple.photolibraryd",
+        "com.apple.photoanalysisd",
+        "com.apple.CloudPhotosConfiguration",
+        "com.apple.bookassetd",
+        "com.apple.bookdatastored",
+        "com.apple.maps.destinationd",
+        "com.apple.Maps.mapssyncd",
+        "com.apple.Maps.mapspushd",
+        "com.apple.AddressBook.SourceSync",
+        "com.apple.AddressBook.AssistantService",
+        "com.apple.AddressBook.abd",
+        "com.apple.calendar.CalendarAgentBookmarkMigrationService",
+        "com.apple.homed",
+        "com.apple.tipsd",
+        "com.apple.remindd",
+        "com.apple.email.maild",
+        "com.apple.gamed",
+        "com.apple.weatherd",
+        "com.apple.newsd",
+        "com.apple.podcasts.PodcastContentService"
+      ],
+      "system": []
+    },
+    "siri": {
+      "gui": [
+        "com.apple.assistant_service",
+        "com.apple.assistant_cdmd",
+        "com.apple.assistantd",
+        "com.apple.SiriTTSTrainingAgent",
+        "com.apple.siriknowledged",
+        "com.apple.siriappintentsd",
+        "com.apple.siriinferenced",
+        "com.apple.sirittsd",
+        "com.apple.Siri.agent",
+        "com.apple.intelligenceplatformd",
+        "com.apple.intelligencetasksd",
+        "com.apple.intelligenceflowd",
+        "com.apple.intelligencecontextd",
+        "com.apple.visualintelligenced",
+        "com.apple.generativeexperiencesd",
+        "com.apple.GenerativeFunctions.agentstored",
+        "com.apple.corespeechd"
+      ],
+      "system": []
+    },
+    "analytics": {
+      "gui": [
+        "com.apple.inputanalyticsd",
+        "com.apple.analyticsagent",
+        "com.apple.geoanalyticsd",
+        "com.apple.feedbackd"
+      ],
+      "system": [
+        "com.apple.libsqlite3.dbtelemetryd",
+        "com.apple.ecosystemanalyticsd",
+        "com.apple.cloudtelemetryd",
+        "com.apple.audioanalyticsd",
+        "com.apple.wifianalyticsd"
+      ]
+    },
+    "personalization": {
+      "gui": [
+        "com.apple.biomesyncd",
+        "com.apple.proactiveeventtrackerd",
+        "com.apple.suggestd",
+        "com.apple.knowledgeconstructiond",
+        "com.apple.reversetemplated",
+        "com.apple.duetexpertd"
+      ],
+      "system": []
+    }
+  },
+  "deferred": [
+    {
+      "label": "com.apple.siri.context.service",
+      "reason": "Safari recreates this XPC service despite disabled override"
+    }
+  ]
+}

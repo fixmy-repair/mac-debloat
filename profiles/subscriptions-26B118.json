@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "supportedBuilds": [
+    "26B118"
+  ],
+  "remove": [
+    {
+      "subscriber": "com.apple.SiriTTSTrainingAgent",
+      "subscription": "com.apple.siri.tts.training.en_US.natural"
+    },
+    {
+      "subscriber": "com.apple.siri.embeddedspeech",
+      "subscription": "assistant.en_US"
+    },
+    {
+      "subscriber": "com.apple.siri.embeddedspeech",
+      "subscription": "hammer.en_US"
+    },
+    {
+      "subscriber": "com.apple.intelligenceplatform.IntelligencePlatformComputeService",
+      "subscription": "assistant.en_US"
+    },
+    {
+      "subscriber": "com.apple.intelligenceplatform.IntelligencePlatformComputeService",
+      "subscription": "hammer.en_US"
+    },
+    {
+      "subscriber": "com.apple.siri.nl",
+      "subscription": "system.language"
+    },
+    {
+      "subscriber": "siritts",
+      "subscription": "com.apple.siri.tts.voice.en_US.nora.natural.premium"
+    },
+    {
+      "subscriber": "com.apple.siri.tts.voice.en_US.simone.neural.premium",
+      "subscription": "com.apple.siri.tts.voice.en_US.simone.neural.premium"
+    }
+  ],
+  "protectedSubscribers": [
+    "model-catalog",
+    "com.apple.siri.intelligenceengine",
+    "com.apple.TelephonyUtilities",
+    "com.apple.QuickTimePlayerX",
+    "com.apple.quicklook.QuickLookUIService",
+    "com.apple.translationd.uaf"
+  ],
+  "protectedAssetSets": [
+    "com.apple.siri.findmy",
+    "com.apple.speech.automaticspeechrecognition",
+    "com.apple.search.queryparser",
+    "com.apple.MobileAsset.UAF.Shortcuts.Generator",
+    "com.apple.MobileAsset.UAF.FM.Overrides"
+  ],
+  "requiredRetainedUsages": {
+    "com.apple.siri.understanding": [
+      {
+        "attention.language": "en_US"
+      }
+    ],
+    "com.apple.siri.tts": [
+      {
+        "tts.language": "en_US"
+      },
+      {}
+    ],
+    "com.apple.siri.findmy": [
+      {}
+    ],
+    "com.apple.speech.automaticspeechrecognition": [
+      {
+        "asr.language": "en"
+      },
+      {
+        "asr.include_lid": "1"
+      }
+    ],
+    "com.apple.search.queryparser": [
+      {
+        "sqp.language": "en",
+        "sqp.parser": "en",
+        "sqp.safety": "en"
+      }
+    ]
+  }
+}
