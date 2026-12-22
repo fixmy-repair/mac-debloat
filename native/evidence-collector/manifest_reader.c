@@ -1,4 +1,5 @@
 #include "manifest_reader.h"
+#include "trust_checks.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdlib.h>
@@ -18,7 +19,7 @@ static int same(const struct stat *a, const struct stat *b) {
         a->st_ctimespec.tv_nsec == b->st_ctimespec.tv_nsec;
 }
 
-int md_read_manifest(int directory_fd, uint8_t **output, size_t *length) {
+int md_read_manifest(int directory_fd, uid_t expected_owner, uint8_t **output, size_t *length) {
     if (!output || !length) { errno = EINVAL; return -1; }
     *output = NULL;
     *length = 0;
@@ -26,7 +27,7 @@ int md_read_manifest(int directory_fd, uint8_t **output, size_t *length) {
     struct stat candidate;
     if (fstatat(directory_fd, "manifest.json", &candidate, AT_SYMLINK_NOFOLLOW) < 0)
         return -1;
-    if (!S_ISREG(candidate.st_mode) || candidate.st_nlink != 1 ||
+    if (candidate.st_uid != expected_owner || !S_ISREG(candidate.st_mode) || candidate.st_nlink != 1 ||
         candidate.st_size < 0 || candidate.st_size > LIMIT) {
         errno = EINVAL; return -1;
     }
@@ -40,6 +41,9 @@ int md_read_manifest(int directory_fd, uint8_t **output, size_t *length) {
         before.st_size < 0 || before.st_size > LIMIT) {
         error = EINVAL; goto fail;
     }
+    if (md_check_regular_file(fd, expected_owner) < 0) {
+        error = errno; goto fail;
+    }
     data = malloc(LIMIT + 1u);
     if (!data) { error = ENOMEM; goto fail; }
     size_t used = 0;
@@ -52,6 +56,9 @@ int md_read_manifest(int directory_fd, uint8_t **output, size_t *length) {
     }
     if (used > LIMIT || used != (size_t)before.st_size) {
         error = EINVAL; goto fail;
+    }
+    if (md_check_regular_file(fd, expected_owner) < 0) {
+        error = errno; goto fail;
     }
     if (fstat(fd, &after) < 0 ||
         fstatat(directory_fd, "manifest.json", &named, AT_SYMLINK_NOFOLLOW) < 0) {
