@@ -132,3 +132,29 @@ permissions or run this user-writable application as root to bypass them.
 Matching fingerprints are current observations, not proof of historical integrity,
 native asset compatibility, or an atomic snapshot. Preserve independent backups.
 Reports may contain private local paths and should not be committed.
+
+
+### Historical evidence import
+
+Run as the ordinary account, never with sudo:
+
+```sh
+./bin/mac-debloat restore-plan --evidence /path/to/private-evidence.json --deep --summary
+```
+
+The schema-1 JSON envelope contains `schemaVersion`, `build` and `backups`.
+Each backup contains a timestamped `name` and a historical `manifest` (object or list).
+Only CoreSuggestions and Photos Curated Music categories are supported by this importer.
+The reader limits input to 4 MiB and 1,024 mappings, rejects duplicate keys and
+validates category and metadata types. Imported claims are not authenticated.
+Keep reports private; they contain local paths and asset metadata.
+
+Imported comparisons are advisory: import-only, mapping-match, mapping-conflict
+or metadata-conflict. They never replace direct observations or clear inspection
+errors. Deep comparisons distinguish incompatible algorithms and limit detailed
+pair comparisons to 128 per destination group. This is not a global resource limit.
+A missing parent is a destination conflict, unlike a missing leaf.
+
+All restoration operations remain blocked (exit status 2). Current fingerprints
+are not historical integrity proofs or atomic snapshots. No privileged collector,
+transactional restoration or deletion is provided by this planner.
