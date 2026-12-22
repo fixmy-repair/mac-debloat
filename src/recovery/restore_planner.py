@@ -4,7 +4,9 @@ from recovery.asset_metadata import inspect_metadata
 from recovery.metadata_validation import compare_metadata
 
 
-def build_restore_plan(root, build):
+def build_restore_plan(root, build, deep=False):
+    if deep:
+        from recovery.restore_fingerprints import measure_copy, compare_copies
     evidence = reconcile_manifests(root)
     operations = []
     for record in evidence["records"]:
@@ -38,7 +40,14 @@ def build_restore_plan(root, build):
                 blockers.append("Asset metadata inspection failed: " + str(error))
         else:
             blockers.append("Asset metadata unavailable")
+        fingerprints = None
+        if deep and metadata is not None and comparison is not None and comparison["status"] == "matched-observed-fields":
+            try:
+                fingerprints = measure_copy(record["backup"])
+            except Exception as error:
+                blockers.append("Fingerprint inspection failed: " + str(error))
         operations.append({
+            "fingerprints": fingerprints,
             **record,
             "observedMetadata": metadata,
             "metadataComparison": comparison,
@@ -55,11 +64,14 @@ def build_restore_plan(root, build):
         "summary": {
             "operations": len(operations),
             "blockedOperations": len(operations),
+            "fingerprintedCopies": sum(op["fingerprints"] is not None for op in operations),
             "authorizedRestorations": 0,
             "inspectionErrors": len(evidence["errors"]),
             "backupsWithoutAssetManifests": len(evidence["missingManifests"]),
         },
         "operations": operations,
+        "deepInspection": deep,
+        "copyComparisons": compare_copies(operations) if deep else [],
         "errors": evidence["errors"],
         "missingManifests": evidence["missingManifests"],
         "blockers": [
