@@ -1,7 +1,7 @@
 """Read-only reconciliation; never grants restoration authority."""
 import stat
 from pathlib import Path
-from recovery.manifests import read_manifest
+from recovery.manifests import read_manifest, absolute_path
 from recovery.inventory import collect_recovery
 
 
@@ -21,15 +21,15 @@ def backup_kind(category):
 
 
 def inspect_path(value):
-    p = Path(value)
+    p = absolute_path(str(value))
     # Inspect every existing component, including dangling symlinks.
     current = Path(p.anchor)
-    for component in p.parts[1:]:
+    for index, component in enumerate(p.parts[1:], start=1):
         current = current / component
         try:
             info = current.lstat()
         except FileNotFoundError:
-            return "missing"
+            return "missing" if index == len(p.parts) - 1 else "missing-parent"
         if stat.S_ISLNK(info.st_mode):
             return "symlink"
         if not stat.S_ISDIR(info.st_mode):
@@ -83,7 +83,7 @@ def reconcile_manifests(root):
         "errors": errors,
         "summary": {
             "mappings": len(records),
-            "missingBackups": sum(r["backupState"] == "missing" for r in records),
+            "missingBackups": sum(r["backupState"] in {"missing", "missing-parent"} for r in records),
             "destinationConflicts": sum(r["destinationConflict"] for r in records),
             "authorizedRestorations": 0,
         },
