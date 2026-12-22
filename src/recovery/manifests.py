@@ -62,6 +62,7 @@ def normalize_manifest(data, backup):
             "backup": str(saved),
             "recordedStatus": status,
             "recordedBuild": entry.get("build"),
+            "recordedMetadata": {key: entry[key] for key in ("identifier", "version", "specifier", "allocatedKiB") if key in entry},
             "integrityVerified": False,
             "restorationVerified": False,
             "executionAuthorized": False,
