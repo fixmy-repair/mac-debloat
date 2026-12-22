@@ -2,6 +2,7 @@
 #include "directory_reader.h"
 #include "trust_checks.h"
 #include "trusted_child.h"
+#include "trusted_root.h"
 #include <sys/acl.h>
 #include <membership.h>
 #include <errno.h>
@@ -111,6 +112,34 @@ int main(void) {
     assert(fchmodat(root, "child", 0770, 0) == 0);
     assert(md_open_trusted_child(root, "child", getuid(), getuid()) == -1);
     assert(unlinkat(root, "child", AT_REMOVEDIR) == 0);
+    fprintf(stderr, "fixture: multi-component trust\n");
+    assert(mkdirat(root, "first", 0700) == 0);
+    int first = md_open_trusted_child(root, "first", getuid(), getuid());
+    assert(first >= 0);
+    assert(md_open_trusted_child(first, "missing", getuid(), getuid()) == -1);
+    assert(mkdirat(first, "second", 0700) == 0);
+    int second = md_open_trusted_child(first, "second", getuid(), getuid());
+    assert(second >= 0);
+    install_test_acl(second);
+    assert(close(second) == 0);
+    assert(md_open_trusted_child(first, "second", getuid(), getuid()) == -1);
+    assert(unlinkat(first, "second", AT_REMOVEDIR) == 0);
+    assert(symlinkat(".", first, "second") == 0);
+    assert(md_open_trusted_child(first, "second", getuid(), getuid()) == -1);
+    assert(unlinkat(first, "second", 0) == 0);
+    assert(fchmod(first, 0770) == 0);
+    assert(md_open_trusted_child(root, "first", getuid(), getuid()) == -1);
+    assert(close(first) == 0);
+    assert(unlinkat(root, "first", AT_REMOVEDIR) == 0);
+    fprintf(stderr, "fixture: fixed root read-only probe\n");
+    int recovery = md_open_recovery_root();
+    if (recovery >= 0) {
+        assert(md_check_directory(recovery, 0) == 0);
+        assert(close(recovery) == 0);
+        fprintf(stderr, "fixed recovery root accepted\n");
+    } else {
+        fprintf(stderr, "fixed recovery root unavailable: %s\n", strerror(errno));
+    }
     fprintf(stderr, "fixture: directory trust\n");
     assert(md_check_regular_file(root, getuid()) == -1);
     if (md_check_directory(root, getuid()) != 0) {
