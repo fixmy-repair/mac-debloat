@@ -1,4 +1,5 @@
 #include "directory_reader.h"
+#include "trust_checks.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <string.h>
@@ -37,6 +38,8 @@ int md_open_backup(int recovery_fd, const char *name) {
                opened.st_dev != named.st_dev || opened.st_ino != named.st_ino ||
                opened.st_mode != named.st_mode || opened.st_uid != named.st_uid) {
         error = EPERM;
+    } else if (md_check_directory(fd, 0) < 0) {
+        error = errno;
     } else {
         return fd;
     }
