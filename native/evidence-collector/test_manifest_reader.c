@@ -13,6 +13,24 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+static void install_test_acl(int fd) {
+    /* Construct a real Darwin ACE without relying on text parser syntax. */
+    acl_t acl = acl_init(1);
+    assert(acl != NULL);
+    acl_entry_t entry;
+    uuid_t principal;
+    assert(mbr_uid_to_uuid(getuid(), principal) == 0);
+    assert(acl_create_entry(&acl, &entry) == 0);
+    assert(acl_set_tag_type(entry, ACL_EXTENDED_ALLOW) == 0);
+    assert(acl_set_qualifier(entry, principal) == 0);
+    acl_permset_t permissions;
+    assert(acl_get_permset(entry, &permissions) == 0);
+    assert(acl_add_perm(permissions, ACL_LIST_DIRECTORY) == 0);
+    assert(acl_set_permset(entry, permissions) == 0);
+    assert(acl_set_fd_np(fd, acl, ACL_TYPE_EXTENDED) == 0);
+    assert(acl_free(acl) == 0);
+}
+
 int main(void) {
     fprintf(stderr, "fixture: setup\n");
     char dir[] = "/tmp/md-manifest.XXXXXX";
@@ -51,6 +69,16 @@ int main(void) {
     assert(ftruncate(fd, 1024 * 1024 + 1) == 0);
     assert(close(fd) == 0);
     assert(md_read_manifest(root, getuid(), &data, &length) == -1);
+    assert(unlinkat(root, "manifest.json", 0) == 0);
+    fprintf(stderr, "fixture: manifest ACL rejection\n");
+    fd = openat(root, "manifest.json", O_WRONLY | O_CREAT | O_EXCL, 0600);
+    assert(fd >= 0);
+    assert(write(fd, "{}", 2) == 2);
+    install_test_acl(fd);
+    assert(close(fd) == 0);
+    errno = 0;
+    assert(md_read_manifest(root, getuid(), &data, &length) == -1);
+    assert(errno == EPERM && data == NULL && length == 0);
     assert(unlinkat(root, "manifest.json", 0) == 0);
     fprintf(stderr, "fixture: symlink\n");
     assert(symlinkat("/dev/null", root, "manifest.json") == 0);
@@ -93,21 +121,7 @@ int main(void) {
     assert(fchmod(root, 0770) == 0);
     assert(md_check_directory(root, getuid()) == -1);
     assert(fchmod(root, 0700) == 0);
-    /* Construct a real Darwin ACE without relying on text parser syntax. */
-    acl_t acl = acl_init(1);
-    assert(acl != NULL);
-    acl_entry_t entry;
-    uuid_t principal;
-    assert(mbr_uid_to_uuid(getuid(), principal) == 0);
-    assert(acl_create_entry(&acl, &entry) == 0);
-    assert(acl_set_tag_type(entry, ACL_EXTENDED_ALLOW) == 0);
-    assert(acl_set_qualifier(entry, principal) == 0);
-    acl_permset_t permissions;
-    assert(acl_get_permset(entry, &permissions) == 0);
-    assert(acl_add_perm(permissions, ACL_LIST_DIRECTORY) == 0);
-    assert(acl_set_permset(entry, permissions) == 0);
-    assert(acl_set_fd_np(root, acl, ACL_TYPE_EXTENDED) == 0);
-    assert(acl_free(acl) == 0);
+    install_test_acl(root);
     errno = 0;
     assert(md_check_directory(root, getuid()) == -1);
     assert(errno == EPERM);
