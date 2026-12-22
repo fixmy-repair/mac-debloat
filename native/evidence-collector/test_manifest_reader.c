@@ -132,13 +132,26 @@ int main(void) {
     assert(close(first) == 0);
     assert(unlinkat(root, "first", AT_REMOVEDIR) == 0);
     fprintf(stderr, "fixture: fixed root read-only probe\n");
-    int recovery = md_open_recovery_root();
+    assert(md_classify_root_error(0) == MD_ROOT_OK);
+    assert(md_classify_root_error(ENOENT) == MD_ROOT_MISSING);
+    assert(md_classify_root_error(EPERM) == MD_ROOT_REJECTED);
+    assert(md_classify_root_error(ELOOP) == MD_ROOT_REJECTED);
+    assert(md_classify_root_error(ENOTDIR) == MD_ROOT_REJECTED);
+    assert(md_classify_root_error(EACCES) == MD_ROOT_ACCESS_DENIED);
+    assert(md_classify_root_error(EAGAIN) == MD_ROOT_CHANGED);
+    assert(md_classify_root_error(EIO) == MD_ROOT_IO_ERROR);
+    struct md_root_diagnostic diagnostic;
+    int recovery = md_open_recovery_root(&diagnostic);
     if (recovery >= 0) {
+        assert(diagnostic.status == MD_ROOT_OK && diagnostic.component == NULL && diagnostic.error == 0);
         assert(md_check_directory(recovery, 0) == 0);
         assert(close(recovery) == 0);
         fprintf(stderr, "fixed recovery root accepted\n");
     } else {
-        fprintf(stderr, "fixed recovery root unavailable: %s\n", strerror(errno));
+        assert(diagnostic.error == errno && diagnostic.component != NULL);
+        assert(diagnostic.status == md_classify_root_error(errno));
+        fprintf(stderr, "fixed recovery root unavailable at %s: %s (errno=%d, status=%d)\n",
+                diagnostic.component, strerror(diagnostic.error), diagnostic.error, (int)diagnostic.status);
     }
     fprintf(stderr, "fixture: directory trust\n");
     assert(md_check_regular_file(root, getuid()) == -1);
