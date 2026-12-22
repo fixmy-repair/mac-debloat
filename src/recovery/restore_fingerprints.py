@@ -28,12 +28,21 @@ def compare_copies(operations):
             continue
         measured = [m["fingerprints"] for m in members if m.get("fingerprints")]
         complete = len(measured) == len(members)
+        content_matches = len({(m["content"]["algorithm"], m["content"]["sha256"]) for m in measured}) == 1 if complete else None
+        metadata_matches = len({(m["metadata"]["algorithm"], m["metadata"]["sha256"]) for m in measured}) == 1 if complete else None
+        classification = (
+            "incomplete-evidence" if not complete else
+            "content-variant" if not content_matches else
+            "metadata-variant" if not metadata_matches else
+            "exact-fingerprint-match"
+        )
         results.append({
+            "classification": classification,
             "original": original,
             "copies": len(members),
             "measuredCopies": len(measured),
-            "contentMatches": len({m["content"]["sha256"] for m in measured}) == 1 if complete else None,
-            "metadataMatches": len({m["metadata"]["sha256"] for m in measured}) == 1 if complete else None,
+            "contentMatches": content_matches,
+            "metadataMatches": metadata_matches,
             "selectedCopy": None,
             "executionAuthorized": False,
         })
