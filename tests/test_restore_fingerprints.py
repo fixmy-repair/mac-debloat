@@ -33,3 +33,21 @@ class RestoreFingerprintTests(unittest.TestCase):
 
     def test_single_copy(self):
         self.assertEqual(compare_copies([operation("a", "b")]), [])
+
+    def test_incompatible_algorithms(self):
+        second = operation("a", "b")
+        second["fingerprints"]["content"]["algorithm"] = "future"
+        self.check_group(second, "incomparable-algorithms", None, None)
+
+    def test_pair_limit(self):
+        members = []
+        for i in range(20):
+            member = operation("a", "b")
+            member["backup"] = str(i)
+            member["fingerprints"]["_comparisonRecords"] = {
+                "content": [], "metadata": [], "hardlinkTopology": []}
+            members.append(member)
+        result, = compare_copies(members)
+        self.assertTrue(result["pairComparisonsTruncated"])
+        self.assertEqual(len(result["pairDifferences"]), 128)
+        self.assertEqual(result["classification"], "exact-fingerprint-match")
