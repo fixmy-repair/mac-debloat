@@ -4,7 +4,11 @@ from recovery.asset_metadata import inspect_metadata
 from recovery.metadata_validation import compare_metadata
 
 
-def build_restore_plan(root, build, deep=False):
+def build_restore_plan(root, build, deep=False, evidence_path=None):
+    imported = None
+    if evidence_path is not None:
+        from recovery.imported_evidence import read_evidence
+        imported = read_evidence(evidence_path, root, build)
     if deep:
         from recovery.restore_fingerprints import measure_copy, compare_copies
     evidence = reconcile_manifests(root)
@@ -70,12 +74,14 @@ def build_restore_plan(root, build, deep=False):
             "blockedOperations": len(operations),
             "fingerprintedCopies": sum(op["fingerprints"] is not None for op in operations),
             "authorizedRestorations": 0,
+            "importedMappings": len(imported["records"]) if imported is not None else 0,
             "inspectionErrors": len(evidence["errors"]),
             "backupsWithoutAssetManifests": len(evidence["missingManifests"]),
             "otherBackups": len(evidence.get("otherBackups", [])),
         },
         "operations": operations,
         "deepInspection": deep,
+        "importedEvidence": imported,
         "copyComparisons": comparisons,
         "errors": evidence["errors"],
         "missingManifests": evidence["missingManifests"],
