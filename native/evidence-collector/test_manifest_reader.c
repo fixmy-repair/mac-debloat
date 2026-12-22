@@ -52,7 +52,10 @@ int main(void) {
     assert(md_open_backup(root, "../escape") == -1);
     assert(md_open_backup(root, "coresuggestions-20261221-221548/") == -1);
     fprintf(stderr, "fixture: directory trust\n");
-    assert(md_check_directory(root, getuid()) == 0);
+    if (md_check_directory(root, getuid()) != 0) {
+        perror("directory trust: expected ACL-free fixture");
+        abort();
+    }
     assert(md_check_directory(root, 0) == -1);
     assert(fchmod(root, 0770) == 0);
     assert(md_check_directory(root, getuid()) == -1);
