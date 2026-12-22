@@ -24,3 +24,13 @@ do not establish provenance. ACLs may also grant additional access.
 Until these requirements are implemented and reviewed, compile and test only
 unprivileged primitives with synthetic fixtures. No privileged executable,
 fingerprinting or restore operation is authorized.
+
+## Fixed recovery root policy
+
+The experimental root opener starts at / and walks Library, Application Support,
+mac-debloat and recovery using root-owned, ACL-free, non-group/other-writable
+directory checks. It accepts no path or inherited descriptor and creates nothing.
+A missing or incompatible ancestor fails closed; do not change system directory
+permissions to make it pass. This policy is not yet validated on a provisioned
+installation. It does not authenticate callers, verify mount provenance or migrate
+legacy backups. Existing home-directory backups remain untrusted imports.
