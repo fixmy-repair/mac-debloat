@@ -1,5 +1,6 @@
 """Construct an observational asset restoration plan, never an executor."""
 from recovery.reconciliation import reconcile_manifests
+from recovery.evidence_reconciliation import reconcile_imports
 from recovery.asset_metadata import inspect_metadata
 from recovery.metadata_validation import compare_metadata
 
@@ -12,6 +13,7 @@ def build_restore_plan(root, build, deep=False, evidence_path=None):
     if deep:
         from recovery.restore_fingerprints import measure_copy, compare_copies
     evidence = reconcile_manifests(root)
+    imported_comparisons = reconcile_imports(imported["records"], evidence["records"]) if imported is not None else []
     operations = []
     for record in evidence["records"]:
         blockers = [
@@ -82,6 +84,7 @@ def build_restore_plan(root, build, deep=False, evidence_path=None):
         "operations": operations,
         "deepInspection": deep,
         "importedEvidence": imported,
+        "importedEvidenceComparisons": imported_comparisons,
         "copyComparisons": comparisons,
         "errors": evidence["errors"],
         "missingManifests": evidence["missingManifests"],
