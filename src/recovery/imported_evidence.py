@@ -1,5 +1,11 @@
 """Validate imported observations, never authenticate privileged execution."""
 import re
+import json
+import os
+import stat
+from pathlib import Path
+from recovery.fingerprint import file_identity
+from recovery.manifests import unique_object
 from recovery.manifests import absolute_path, normalize_manifest
 
 ALLOWED = re.compile(r"(?:coresuggestions|photos-curated-music)-[0-9]{8}-[0-9]{6}")
@@ -43,3 +49,22 @@ def validate_evidence(data, root, build):
                             "executionAuthorized": False})
     return {"schemaVersion": 1, "build": build, "records": records,
             "privilegedInspectionVerified": False, "executionAuthorized": False}
+
+
+MAX_EVIDENCE_BYTES = 4 * 1024 * 1024
+
+
+def read_evidence(path, root, build):
+    path = Path(path)
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        before = os.fstat(stream.fileno())
+        if not stat.S_ISREG(before.st_mode) or before.st_size > MAX_EVIDENCE_BYTES:
+            raise ValueError("Invalid evidence file")
+        raw = stream.read(MAX_EVIDENCE_BYTES + 1)
+        after = os.fstat(stream.fileno())
+        if (len(raw) > MAX_EVIDENCE_BYTES
+                or file_identity(before) != file_identity(after)
+                or file_identity(after) != file_identity(path.lstat())):
+            raise ValueError("Evidence changed during inspection")
+    return validate_evidence(json.loads(raw, object_pairs_hook=unique_object), root, build)
