@@ -10,7 +10,7 @@ class ImportedEvidenceTests(unittest.TestCase):
         name = "coresuggestions-20261221-221548"
         return {"schemaVersion": 1, "build": "26B118", "backups": [{
             "name": name, "manifest": {
-                "source": "/System/Library/AssetsV2/com_apple_MobileAsset_Test/a.asset",
+                "source": "/System/Library/AssetsV2/com_apple_MobileAsset_CoreSuggestions/a.asset",
                 "quarantine": "/fixture/" + name + "/a.asset",
                 "status": "quarantined",
             },
@@ -59,3 +59,17 @@ class ImportedEvidenceTests(unittest.TestCase):
             path.write_text('{"schemaVersion":1,"schemaVersion":1}')
             with self.assertRaises(ValueError):
                 read_evidence(path, "/fixture", "26B118")
+
+    def test_wrong_category(self):
+        data = self.fixture()
+        data["backups"][0]["manifest"]["source"] = "/System/Library/AssetsV2/com_apple_MobileAsset_Test/a.asset"
+        with self.assertRaises(ValueError):
+            validate_evidence(data, "/fixture", "26B118")
+
+    def test_invalid_metadata(self):
+        for key, value in (("version", True), ("allocatedKiB", -1), ("identifier", "wrong"), ("specifier", [])):
+            with self.subTest(key=key):
+                data = self.fixture()
+                data["backups"][0]["manifest"][key] = value
+                with self.assertRaises(ValueError):
+                    validate_evidence(data, "/fixture", "26B118")
