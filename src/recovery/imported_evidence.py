@@ -11,6 +11,29 @@ from recovery.manifests import absolute_path, normalize_manifest
 ALLOWED = re.compile(r"(?:coresuggestions|photos-curated-music)-[0-9]{8}-[0-9]{6}")
 
 
+def validate_entry(entry, name):
+    types = {
+        "identifier": (str,), "specifier": (str,), "build": (str,),
+        "version": (str, int), "allocatedKiB": (int,), "status": (str,),
+    }
+    for key, allowed in types.items():
+        if key in entry and type(entry[key]) not in allowed:
+            raise ValueError("Invalid evidence field: " + key)
+    for key in ("version", "allocatedKiB"):
+        if type(entry.get(key)) is int and entry[key] < 0:
+            raise ValueError("Negative evidence field: " + key)
+    source = absolute_path(entry.get("source"))
+    allowed = (
+        {"com_apple_MobileAsset_CoreSuggestions", "com_apple_MobileAsset_CoreSuggestionsModels"}
+        if name.startswith("coresuggestions-")
+        else {"com_apple_MobileAsset_PhotosCuratedMusicLibraryAsset"}
+    )
+    if len(source.parts) != 6 or source.parts[4] not in allowed:
+        raise ValueError("Evidence asset outside backup category")
+    if "identifier" in entry and entry["identifier"] != source.parts[4].replace("_", "."):
+        raise ValueError("Evidence identifier mismatch")
+
+
 def validate_evidence(data, root, build):
     root = absolute_path(str(root))
     if not isinstance(data, dict) or set(data) != {"schemaVersion", "build", "backups"}:
@@ -40,7 +63,10 @@ def validate_evidence(data, root, build):
                 "identifier", "version", "specifier", "allocatedKiB"
             }:
                 raise ValueError("Unsupported evidence manifest fields")
+            validate_entry(entry, name)
         for record in normalize_manifest(manifest, root / name):
+            if len(records) >= 1024:
+                raise ValueError("Too many total evidence mappings")
             if record["backup"] in seen:
                 raise ValueError("Duplicate evidence mapping")
             seen.add(record["backup"])
