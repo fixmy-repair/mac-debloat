@@ -1,0 +1,51 @@
+"""Construct an observational asset restoration plan, never an executor."""
+from recovery.reconciliation import reconcile_manifests
+
+
+def build_restore_plan(root, build):
+    evidence = reconcile_manifests(root)
+    operations = []
+    for record in evidence["records"]:
+        blockers = [
+            "Independent recovery archive not verified",
+            "Historical content and metadata integrity not verified",
+            "Live asset dependencies not evaluated",
+            "Transactional restoration not implemented",
+        ]
+        if record["recordedBuild"] != build:
+            blockers.append("Recorded build missing or mismatched")
+        if record["recordedStatus"] != "quarantined":
+            blockers.append("Quarantine completion not recorded")
+        if record["backupState"] != "directory":
+            blockers.append("Backup directory unavailable")
+        if record["destinationConflict"]:
+            blockers.append("Original destination occupied or unsafe")
+        if record["multipleRecoveryCopies"]:
+            blockers.append("Multiple historical copies require selection")
+        operations.append({
+            **record,
+            "status": "blocked",
+            "blockers": blockers,
+            "executionAuthorized": False,
+        })
+    return {
+        "schemaVersion": 1,
+        "build": build,
+        "mode": "read-only",
+        "status": "blocked",
+        "executionAuthorized": False,
+        "summary": {
+            "operations": len(operations),
+            "blockedOperations": len(operations),
+            "authorizedRestorations": 0,
+            "inspectionErrors": len(evidence["errors"]),
+            "backupsWithoutAssetManifests": len(evidence["missingManifests"]),
+        },
+        "operations": operations,
+        "errors": evidence["errors"],
+        "missingManifests": evidence["missingManifests"],
+        "blockers": [
+            "Restoration execution unavailable",
+            "Application, service, preference and subscription restoration not implemented",
+        ],
+    }
