@@ -23,3 +23,18 @@ class ReconciliationTests(unittest.TestCase):
             root = Path(directory).resolve()
             (root / "file").write_text("fixture")
             self.assertEqual(inspect_path(root / "file"), "not-directory")
+
+    def test_missing_parent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            self.assertEqual(inspect_path(root / "absent" / "asset"), "missing-parent")
+
+    def test_relative_path_rejected(self):
+        with self.assertRaises(ValueError):
+            inspect_path("relative/asset")
+
+    def test_regular_file_parent_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / "file").write_text("fixture")
+            self.assertEqual(inspect_path(root / "file" / "asset"), "not-directory")
