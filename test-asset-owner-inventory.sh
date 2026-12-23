@@ -7,7 +7,7 @@ trap 'rm -rf -- "$work"' EXIT
 /usr/bin/xcrun clang -fobjc-arc -Wall -Wextra -Werror -framework Foundation "$root/native/asset-owners/inventory_probe.m" -o "$work/probe"
 cd "$root"
 /usr/bin/python3 - "$work/probe" <<'PY'
-import json, subprocess, sys
+import json, subprocess, sys, math
 from collections import Counter
 from src.inventory.uaf import collect_uaf
 before = collect_uaf()
@@ -57,16 +57,23 @@ for scope, names in (("subscriber", sorted(counts)), ("asset-set", sorted(before
                 observed = [{key: item[key] for key in ("name", "assetSets", "usageAliases")} for item in decoded]
                 result["configurationMatch"] = bag(expected) == bag(observed)
                 result["nativeSubscriptionNames"] = sorted(item["name"] for item in observed)
-                result["expirationCompared"] = False
+                result["expirationCompared"] = True
+                result["expirationMatch"] = True
                 rows = [row for row in before["subscriptions"] if row["subscriber"] == name]
                 for item in decoded:
                     candidates = [row for row in rows if canonical(configuration(row)) ==
                                   canonical({key: item[key] for key in ("name", "assetSets", "usageAliases")})]
                     if len(candidates) != 1:
+                        result["expirationMatch"] = False
                         expirationEvidence["ambiguousConfiguration"] += 1
                         continue
                     db = candidates[0]["expiration"]
                     native = item["expiration"]
+                    valid = (type(db) in (int, float) and math.isfinite(db) and
+                             ((db == 0 and native is None) or
+                              (db != 0 and type(native) in (int, float) and math.isfinite(native)
+                               and abs(db-native-978307200) < 0.001)))
+                    result["expirationMatch"] = result["expirationMatch"] and valid
                     if db is None and native is None:
                         expirationEvidence["bothNull"] += 1
                     elif type(db) in (int, float) and type(native) in (int, float):
@@ -86,8 +93,14 @@ for scope, names in (("subscriber", sorted(counts)), ("asset-set", sorted(before
                 result["configurationMatch"] = isinstance(expected, list) and bag(expected) == bag(decoded)
         results.append(result)
 after = collect_uaf()
+subscriber_results = [r for r in results if r["scope"] == "subscriber"]
+expiration_ok = all(r.get("expirationMatch") is True for r in subscriber_results)
+archive_ok = all(r.get("archiveEvidence", {}).get("passed") == r["databaseRowsAllOwners"]
+                 and r.get("archiveEvidence", {}).get("failed") == 0
+                 and r.get("archiveEvidence", {}).get("unsupported") == 0 for r in subscriber_results)
+
 present = {(row["subscriber"], row["subscription"]) for row in before["subscriptions"]}
-print(json.dumps({"expirationEvidence":dict(expirationEvidence), "noExpirationValues":dict(noExpirationValues), "historicalTargets":[{"subscriber":a,"subscription":b,"present":(a,b) in present} for a,b in sorted(targets)], "schemaVersion":1,"databaseStable":before==after,"queries":results,
+print(json.dumps({"expirationMatch":expiration_ok,"archiveMatch":archive_ok,"expirationEvidence":dict(expirationEvidence), "noExpirationValues":dict(noExpirationValues), "historicalTargets":[{"subscriber":a,"subscription":b,"present":(a,b) in present} for a,b in sorted(targets)], "schemaVersion":1,"databaseStable":before==after,"queries":results,
                   "executionAuthorized":False,"ownershipReconciled":False}, indent=2))
-sys.exit(0 if before==after and all("error" not in r and r["configurationMatch"] is True for r in results) else 2)
+sys.exit(0 if expiration_ok and archive_ok and before==after and all("error" not in r and r["configurationMatch"] is True for r in results) else 2)
 PY
