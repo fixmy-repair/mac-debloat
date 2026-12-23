@@ -15,3 +15,20 @@ Protected system application removal is outside the default secure profile. Neve
 ## Advanced reduced-security profile
 
 Retain an explicitly opt-in advanced profile for operations that require reduced security, including protected system application removal and system-volume modifications. The secure profile remains the default and must independently satisfy the stable release gates. Advanced operations must declare their exact security prerequisites, build compatibility, expected impact, recovery requirements and update implications. Never silently weaken protections or automatically fall back to advanced mode. Require explicit operation-specific authorization and verified recovery prerequisites; unknown builds fail closed. Report advanced compatibility separately and document how to return to a valid sealed system and normal security policy. This profile is a planned capability, not authorization to execute mutations.
+
+## Implementation and acceptance checklist for both profiles
+
+- [ ] Shared operation catalog: exact build, required security state, protected dependencies, expected benefit, reversibility, recovery prerequisites and verification.
+- [ ] Read-only security status: SIP (including partial configuration), authenticated root, actual booted snapshot/seal, boot security, AMFI, Gatekeeper and FileVault. Unknown is not equivalent to disabled or enabled.
+- [ ] Explicit secure/advanced selection in CLI and plans; secure by default. Advanced selection alone does not authorize mutation.
+- [ ] Per-operation prerequisite checks: require only the security changes actually demonstrated necessary; never change security settings automatically.
+- [ ] Shared native backup, restoration, journal and CacheDelete implementation; no duplicated execution engines.
+- [ ] Advanced protected app removal and system-volume operations: validate dependencies, backup, rollback, bootability and post-update regeneration; preserve essential services.
+- [ ] Test current reduced-security 26B118 environment before restoring normal security; record baseline and advanced results.
+- [ ] Verify a supported recovery route to a valid sealed Apple system, then test secure profile on the same build if available.
+- [ ] Test normal software updates in secure mode and separately document/test advanced update and recovery behavior; revalidate native contracts on new builds before execution.
+- [ ] Regression tests for default secure selection, explicit advanced authorization, unknown build/security state, insufficient prerequisites, failed backup, interrupted operation and recovery.
+- [ ] Measure both profiles separately: actual free-space delta, allocated bytes, idle CPU, memory pressure, service counts, essential functionality and regeneration after reboot/update.
+- [ ] Publish a per-build, per-profile operation support matrix, known limitations and recovery instructions. Mark unsupported or untested operations explicitly.
+
+Release gate: secure profile must pass its full acceptance suite independently. Advanced profile must pass its own safety and recovery suite before being advertised as supported; unfinished advanced operations remain unavailable. Neither profile may silently downgrade security or bypass build gates. Existing advanced functionality is retained for review and validation, not discarded merely because it cannot run with full security.
