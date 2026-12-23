@@ -5,6 +5,7 @@
 #include <unistd.h>
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 @interface NSObject (OwnerInventory)
 + (id)sharedManager;
@@ -15,6 +16,20 @@
 static BOOL matches(Method m, const char *expected) {
     const char *actual = m ? method_getTypeEncoding(m) : NULL;
     return actual && strcmp(actual, expected) == 0;
+}
+static NSArray *subscriptionContracts(void) {
+    Class cls = objc_lookUpClass("UAFAssetSetSubscription");
+    if (!cls) return @[];
+    NSMutableArray *out = [NSMutableArray array];
+    unsigned int count = 0;
+    objc_property_t *properties = class_copyPropertyList(cls, &count);
+    for (unsigned int i=0; i<count; i++) {
+        const char *name = property_getName(properties[i]);
+        const char *attributes = property_getAttributes(properties[i]);
+        if (name && attributes) [out addObject:@{@"name":@(name),@"attributes":@(attributes)}];
+    }
+    free(properties);
+    return out;
 }
 static NSDictionary *shape(id value) {
     if (!value) return @{@"class":@"nil"};
@@ -50,7 +65,7 @@ int main(int argc, const char **argv) {
         if (!manager || !matches(class_getInstanceMethod(object_getClass(manager),sel),"@24@0:8@16")) return 2;
         id result = subscriber ? [manager subscriptionsForSubscriber:name] : [manager subscribedUsagesForAssetSet:name];
         NSData *json = [NSJSONSerialization dataWithJSONObject:@{@"schemaVersion":@1,@"build":@"26B118",
-            @"scope":@(argv[1]),@"name":name,@"shape":shape(result),@"executionAuthorized":@NO}
+            @"scope":@(argv[1]),@"name":name,@"shape":shape(result),@"subscriptionProperties":subscriber ? subscriptionContracts() : @[],@"executionAuthorized":@NO}
             options:NSJSONWritingSortedKeys error:NULL];
         if (!json) return 2;
         fwrite(json.bytes,1,json.length,stdout); fputc('\n',stdout);
