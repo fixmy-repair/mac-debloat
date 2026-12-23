@@ -8,8 +8,10 @@
 typedef CFTypeRef (*Query)(CFDictionaryRef);
 int main(int argc, const char **argv) {
     @autoreleasepool {
-        if (getuid() == 0 || geteuid() == 0 || argc != 2 ||
+        if (getuid() == 0 || geteuid() == 0 || argc != 3 ||
             (strcmp(argv[1], "all") && strcmp(argv[1], "mobileasset"))) return 1;
+        if (strlen(argv[2]) != 1 || argv[2][0] < '1' || argv[2][0] > '4') return 1;
+        int urgency = argv[2][0] - '0';
         char build[128] = {0};
         size_t size = sizeof build;
         if (sysctlbyname("kern.osversion", build, &size, NULL, 0) ||
@@ -21,7 +23,7 @@ int main(int argc, const char **argv) {
         NSString *service = @"com.apple.mobileassetd.cache-delete";
         BOOL filtered = !strcmp(argv[1], "mobileasset");
         NSMutableDictionary *request = [@{@"CACHE_DELETE_VOLUME": @"/System/Volumes/Data",
-            @"CACHE_DELETE_URGENCY_LIMIT": @1, @"CACHE_DELETE_NO_CACHE": @YES} mutableCopy];
+            @"CACHE_DELETE_URGENCY_LIMIT": @(urgency), @"CACHE_DELETE_NO_CACHE": @YES} mutableCopy];
         if (filtered) request[@"CACHE_DELETE_SERVICES"] = @[service];
         // Experimental ABI from pinned upstream source, not independently verified.
         CFTypeRef raw = query((__bridge CFDictionaryRef)request);
@@ -44,7 +46,7 @@ int main(int argc, const char **argv) {
         }
         BOOL honored = filtered && services.count == 1 && services[service] != nil;
         NSDictionary *report = @{@"schemaVersion": @1, @"build": @"26B118",
-            @"scope": filtered ? @"mobileasset" : @"all", @"urgency": @1,
+            @"scope": filtered ? @"mobileasset" : @"all", @"urgency": @(urgency),
             @"purgeableBytesByService": services, @"filterHonored": @(honored),
             @"abiVerified": @NO, @"executionAuthorized": @NO};
         NSData *json = [NSJSONSerialization dataWithJSONObject:report options:NSJSONWritingSortedKeys error:NULL];
