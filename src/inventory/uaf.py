@@ -189,7 +189,21 @@ def collect_uaf(database=DB):
 
             usages[name] = decode_archive(blob)
 
+        registered = {row[0] for row in connection.execute("SELECT k0 FROM UserInformation")}
+        owner_counts = {}
+        for entry in subscriptions:
+            owner = entry["ownerUUID"]
+            owner_counts[owner] = owner_counts.get(owner, 0) + 1
+        owner_evidence = {
+            "distinctSubscriptionOwners": len(owner_counts),
+            "distinctUserInformationKeys": len(registered),
+            "ownersWithMatchingKey": sum(owner in registered for owner in owner_counts),
+            "rowsWithMatchingKey": sum(count for owner, count in owner_counts.items() if owner in registered),
+            "rowsWithoutMatchingKey": sum(count for owner, count in owner_counts.items() if owner not in registered),
+            "accountIdentityVerified": False
+        }
         return {
+            "ownerEvidence": owner_evidence,
             "schemaVersion": 1,
             "databaseVersion": 2,
             "integrity": "ok",
