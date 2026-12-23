@@ -17,6 +17,32 @@ static BOOL matches(Method m, const char *expected) {
     const char *actual = m ? method_getTypeEncoding(m) : NULL;
     return actual && strcmp(actual, expected) == 0;
 }
+static NSArray *decodeSubscriptions(id value, NSString **failure);
+static NSDictionary *archiveEvidence(id value) {
+    if (![value isKindOfClass:[NSArray class]]) return @{@"unsupported":@1};
+    NSUInteger passed=0, failed=0, unsupported=0;
+    for (id item in value) {
+        @try {
+            if (![[item class] conformsToProtocol:@protocol(NSSecureCoding)] ||
+                ![[item class] supportsSecureCoding]) { unsupported++; continue; }
+            NSError *error = nil;
+            NSData *data = [NSKeyedArchiver archivedDataWithRootObject:item requiringSecureCoding:YES error:&error];
+            if (!data || error || data.length > 1048576) { failed++; continue; }
+            NSSet *classes = [NSSet setWithArray:@[[item class],[NSString class],[NSDictionary class],
+                [NSArray class],[NSNumber class],[NSDate class],[NSNull class],[NSData class],[NSSet class]]];
+            id restored = [NSKeyedUnarchiver unarchivedObjectOfClasses:classes fromData:data error:&error];
+            if (!restored || error) { failed++; continue; }
+            NSString *failure = nil;
+            NSArray *before = decodeSubscriptions(@[item], &failure);
+            NSArray *after = decodeSubscriptions(@[restored], &failure);
+            if (before && after && [before isEqual:after]) passed++; else failed++;
+        } @catch (NSException *exception) {
+            (void)exception;
+            failed++;
+        }
+    }
+    return @{@"passed":@(passed),@"failed":@(failed),@"unsupported":@(unsupported)};
+}
 static NSArray *decodeSubscriptions(id value, NSString **failure) {
     if (![value isKindOfClass:[NSArray class]]) { *failure = @"not-array"; return nil; }
     Class cls = objc_lookUpClass("UAFAssetSetSubscription");
@@ -94,7 +120,7 @@ int main(int argc, const char **argv) {
         NSArray *decoded = subscriber ? decodeSubscriptions(result, &failure) :
             ([result isKindOfClass:[NSArray class]] && [NSJSONSerialization isValidJSONObject:result] ? result : nil);
         NSData *json = [NSJSONSerialization dataWithJSONObject:@{@"schemaVersion":@1,@"build":@"26B118",
-            @"scope":@(argv[1]),@"name":name,@"shape":shape(result),@"decoded":decoded ? (id)decoded : [NSNull null],@"decodeFailure":failure ?: (decoded ? (id)[NSNull null] : @"unsupported-usage-result"),@"subscriptionProperties":subscriber ? subscriptionContracts() : @[],@"executionAuthorized":@NO}
+            @"scope":@(argv[1]),@"name":name,@"shape":shape(result),@"archiveEvidence":subscriber && decoded ? archiveEvidence(result) : @{},@"decoded":decoded ? (id)decoded : [NSNull null],@"decodeFailure":failure ?: (decoded ? (id)[NSNull null] : @"unsupported-usage-result"),@"subscriptionProperties":subscriber ? subscriptionContracts() : @[],@"executionAuthorized":@NO}
             options:NSJSONWritingSortedKeys error:NULL];
         if (!json) return 2;
         fwrite(json.bytes,1,json.length,stdout); fputc('\n',stdout);
