@@ -14,6 +14,7 @@ before = collect_uaf()
 counts = Counter(row["subscriber"] for row in before["subscriptions"])
 results = []
 expirationEvidence = Counter()
+noExpirationValues = Counter()
 targets = {
     ("com.apple.SiriTTSTrainingAgent", "com.apple.siri.tts.training.en_US.natural"),
     ("com.apple.siri.embeddedspeech", "assistant.en_US"),
@@ -76,6 +77,8 @@ for scope, names in (("subscriber", sorted(counts)), ("asset-set", sorted(before
                         else:
                             expirationEvidence["numericMismatch"] += 1
                     else:
+                        if native is None and type(db) in (int, float):
+                            noExpirationValues[repr(db)] += 1
                         expirationEvidence["other:" + type(db).__name__ + ":" + type(native).__name__] += 1
 
             else:
@@ -84,7 +87,7 @@ for scope, names in (("subscriber", sorted(counts)), ("asset-set", sorted(before
         results.append(result)
 after = collect_uaf()
 present = {(row["subscriber"], row["subscription"]) for row in before["subscriptions"]}
-print(json.dumps({"expirationEvidence":dict(expirationEvidence), "historicalTargets":[{"subscriber":a,"subscription":b,"present":(a,b) in present} for a,b in sorted(targets)], "schemaVersion":1,"databaseStable":before==after,"queries":results,
+print(json.dumps({"expirationEvidence":dict(expirationEvidence), "noExpirationValues":dict(noExpirationValues), "historicalTargets":[{"subscriber":a,"subscription":b,"present":(a,b) in present} for a,b in sorted(targets)], "schemaVersion":1,"databaseStable":before==after,"queries":results,
                   "executionAuthorized":False,"ownershipReconciled":False}, indent=2))
 sys.exit(0 if before==after and all("error" not in r and r["configurationMatch"] is True for r in results) else 2)
 PY
