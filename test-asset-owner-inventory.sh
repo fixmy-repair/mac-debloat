@@ -1,0 +1,31 @@
+#!/bin/bash
+set -euo pipefail
+[[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 && "$(id -u)" != 0 ]] || exit 1
+root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+work="$(mktemp -d "${TMPDIR:-/tmp}/md-owner-inventory.XXXXXXXX")"
+trap 'rm -rf -- "$work"' EXIT
+/usr/bin/xcrun clang -fobjc-arc -Wall -Wextra -Werror -framework Foundation "$root/native/asset-owners/inventory_probe.m" -o "$work/probe"
+cd "$root"
+/usr/bin/python3 - "$work/probe" <<'PY'
+import json, subprocess, sys
+from collections import Counter
+from src.inventory.uaf import collect_uaf
+before = collect_uaf()
+counts = Counter(row["subscriber"] for row in before["subscriptions"])
+results = []
+for scope, names in (("subscriber", sorted(counts)), ("asset-set", sorted(before["aggregatedUsages"]))):
+    for name in names:
+        try:
+            run = subprocess.run([sys.argv[1], scope, name], capture_output=True, text=True, timeout=30)
+            result = json.loads(run.stdout) if run.returncode == 0 else {"error": "query failed", "exitCode": run.returncode}
+        except (subprocess.TimeoutExpired, ValueError):
+            result = {"error": "timeout or malformed response"}
+        result.update(scope=scope, name=name)
+        if scope == "subscriber":
+            result["databaseRowsAllOwners"] = counts[name]
+        results.append(result)
+after = collect_uaf()
+print(json.dumps({"schemaVersion":1,"databaseStable":before==after,"queries":results,
+                  "executionAuthorized":False,"ownershipReconciled":False}, indent=2))
+sys.exit(0 if before==after and all("error" not in r for r in results) else 2)
+PY
