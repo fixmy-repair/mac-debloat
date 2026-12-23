@@ -13,6 +13,15 @@ from src.inventory.uaf import collect_uaf
 before = collect_uaf()
 counts = Counter(row["subscriber"] for row in before["subscriptions"])
 results = []
+def canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
+def bag(values):
+    return Counter(canonical(value) for value in values)
+def configuration(row):
+    config = row["configuration"]
+    return {"name": row["subscription"], "assetSets": config.get("assetSets"),
+            "usageAliases": config.get("usageAliases")}
+
 for scope, names in (("subscriber", sorted(counts)), ("asset-set", sorted(before["aggregatedUsages"]))):
     for name in names:
         try:
@@ -23,6 +32,18 @@ for scope, names in (("subscriber", sorted(counts)), ("asset-set", sorted(before
         result.update(scope=scope, name=name)
         if scope == "subscriber":
             result["databaseRowsAllOwners"] = counts[name]
+        decoded = result.pop("decoded", None)
+        result["configurationMatch"] = False
+        if isinstance(decoded, list):
+            if scope == "subscriber":
+                expected = [configuration(row) for row in before["subscriptions"] if row["subscriber"] == name]
+                observed = [{key: item[key] for key in ("name", "assetSets", "usageAliases")} for item in decoded]
+                result["configurationMatch"] = bag(expected) == bag(observed)
+                result["nativeSubscriptionNames"] = sorted(item["name"] for item in observed)
+                result["expirationCompared"] = False
+            else:
+                expected = before["aggregatedUsages"][name]
+                result["configurationMatch"] = isinstance(expected, list) and bag(expected) == bag(decoded)
         results.append(result)
 after = collect_uaf()
 print(json.dumps({"schemaVersion":1,"databaseStable":before==after,"queries":results,
