@@ -37,8 +37,8 @@ int main(int argc, char **argv) {
             {"SFEntitledAssetConfig","initWithLanguage:assetType:","@32@0:8@16Q24",NO},
             {"DDSAssetCenter","removeAssertionWithIdentifier:assetType:","v32@0:8@16@24",NO},
             {"DDSAssetCenter","addAssertionsForAssetsWithQueries:policies:assertionIDs:clientID:","v48@0:8@16@24@32@40",NO},
-            {"UAFAssetSetManager","unsubscribe:subscriptionNames:queue:completion:",NULL,NO},
-            {"UAFAssetSetManager","subscribe:subscriptions:queue:completion:",NULL,NO}
+            {"UAFAssetSetManager","unsubscribe:subscriptionNames:queue:completion:","v48@0:8@16@24@32@?40",NO},
+            {"UAFAssetSetManager","subscribe:subscriptions:queue:completion:","v48@0:8@16@24@32@?40",NO}
         };
         NSMutableArray *results = [NSMutableArray array];
         for (size_t i=0;i<sizeof contracts/sizeof contracts[0];i++) {
@@ -52,7 +52,7 @@ int main(int argc, char **argv) {
             [results addObject:@{@"class":@(c.cls),@"selector":@(c.sel),@"classMethod":@(c.classMethod),
                 @"encoding":encoding ? (id)@(encoding) : [NSNull null],
                 @"expected":c.expected ? (id)@(c.expected) : [NSNull null],
-                @"matchesUpstream":c.expected ? (id)@(match) : [NSNull null]}];
+                @"matchesExpected":c.expected ? (id)@(match) : [NSNull null]}];
         }
         NSData *json = [NSJSONSerialization dataWithJSONObject:@{@"schemaVersion":@1,@"build":@"26B118",
             @"frameworks":frameworks,@"contracts":results,@"inspectionComplete":@(complete),
