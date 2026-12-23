@@ -10,6 +10,7 @@ cd "$root"
 import json, subprocess, sys, math
 from collections import Counter
 from src.inventory.uaf import collect_uaf
+from src.inventory.account_owner import account_evidence
 before = collect_uaf()
 counts = Counter(row["subscriber"] for row in before["subscriptions"])
 results = []
@@ -100,7 +101,7 @@ archive_ok = all(r.get("archiveEvidence", {}).get("passed") == r["databaseRowsAl
                  and r.get("archiveEvidence", {}).get("unsupported") == 0 for r in subscriber_results)
 
 present = {(row["subscriber"], row["subscription"]) for row in before["subscriptions"]}
-print(json.dumps({"ownerEvidence":before["ownerEvidence"],"expirationMatch":expiration_ok,"archiveMatch":archive_ok,"expirationEvidence":dict(expirationEvidence), "noExpirationValues":dict(noExpirationValues), "historicalTargets":[{"subscriber":a,"subscription":b,"present":(a,b) in present} for a,b in sorted(targets)], "schemaVersion":1,"databaseStable":before==after,"queries":results,
+print(json.dumps({"ownerEvidence":before["ownerEvidence"],"accountEvidence":account_evidence(before),"expirationMatch":expiration_ok,"archiveMatch":archive_ok,"expirationEvidence":dict(expirationEvidence), "noExpirationValues":dict(noExpirationValues), "historicalTargets":[{"subscriber":a,"subscription":b,"present":(a,b) in present} for a,b in sorted(targets)], "schemaVersion":1,"databaseStable":before==after,"queries":results,
                   "executionAuthorized":False,"ownershipReconciled":False}, indent=2))
 sys.exit(0 if expiration_ok and archive_ok and before==after and all("error" not in r and r["configurationMatch"] is True for r in results) else 2)
 PY
