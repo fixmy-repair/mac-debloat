@@ -26,14 +26,18 @@ for scope, names in (("subscriber", sorted(counts)), ("asset-set", sorted(before
     for name in names:
         try:
             run = subprocess.run([sys.argv[1], scope, name], capture_output=True, text=True, timeout=30)
-            result = json.loads(run.stdout) if run.returncode == 0 else {"error": "query failed", "exitCode": run.returncode}
+            result = json.loads(run.stdout) if run.stdout.strip() else {}
+            if run.returncode != 0:
+                result.update(error="query failed", exitCode=run.returncode)
+            elif not isinstance(result.get("decoded"), list):
+                result["error"] = "missing decoded collection"
         except (subprocess.TimeoutExpired, ValueError):
             result = {"error": "timeout or malformed response"}
         result.update(scope=scope, name=name)
         if scope == "subscriber":
             result["databaseRowsAllOwners"] = counts[name]
         decoded = result.pop("decoded", None)
-        result["configurationMatch"] = False
+        result["configurationMatch"] = None
         if isinstance(decoded, list):
             if scope == "subscriber":
                 expected = [configuration(row) for row in before["subscriptions"] if row["subscriber"] == name]
@@ -48,5 +52,5 @@ for scope, names in (("subscriber", sorted(counts)), ("asset-set", sorted(before
 after = collect_uaf()
 print(json.dumps({"schemaVersion":1,"databaseStable":before==after,"queries":results,
                   "executionAuthorized":False,"ownershipReconciled":False}, indent=2))
-sys.exit(0 if before==after and all("error" not in r for r in results) else 2)
+sys.exit(0 if before==after and all("error" not in r and r["configurationMatch"] is True for r in results) else 2)
 PY
