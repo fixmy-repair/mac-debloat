@@ -11,3 +11,7 @@ Stable release target: normal Apple security protections enabled, with no requir
 7. Publish supported build/security matrix and measured outcomes. No stable release until security and recovery gates pass.
 
 Protected system application removal is outside the default secure profile. Never automatically disable security or modify the sealed system volume. Private API compatibility is build-specific; unknown builds fail closed. No update or security-setting changes are authorized by this document.
+
+## Advanced reduced-security profile
+
+Retain an explicitly opt-in advanced profile for operations that require reduced security, including protected system application removal and system-volume modifications. The secure profile remains the default and must independently satisfy the stable release gates. Advanced operations must declare their exact security prerequisites, build compatibility, expected impact, recovery requirements and update implications. Never silently weaken protections or automatically fall back to advanced mode. Require explicit operation-specific authorization and verified recovery prerequisites; unknown builds fail closed. Report advanced compatibility separately and document how to return to a valid sealed system and normal security policy. This profile is a planned capability, not authorization to execute mutations.
