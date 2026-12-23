@@ -1,0 +1,1 @@
+Local validation at aa226605c72ac031217cf9d24e9968b06957e7b6: one distinct subscription owner, one UserInformation key, 54/54 matching rows, zero unmatched; all prior configuration, expiration and archive gates passed. Actual account identity not established by this observation. No UUIDs published and no mutation authorized.
