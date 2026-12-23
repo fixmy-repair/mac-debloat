@@ -13,6 +13,18 @@ from src.inventory.uaf import collect_uaf
 before = collect_uaf()
 counts = Counter(row["subscriber"] for row in before["subscriptions"])
 results = []
+expirationEvidence = Counter()
+targets = {
+    ("com.apple.SiriTTSTrainingAgent", "com.apple.siri.tts.training.en_US.natural"),
+    ("com.apple.siri.embeddedspeech", "assistant.en_US"),
+    ("com.apple.siri.embeddedspeech", "hammer.en_US"),
+    ("com.apple.intelligenceplatform.IntelligencePlatformComputeService", "assistant.en_US"),
+    ("com.apple.intelligenceplatform.IntelligencePlatformComputeService", "hammer.en_US"),
+    ("com.apple.siri.nl", "system.language"),
+    ("siritts", "com.apple.siri.tts.voice.en_US.nora.natural.premium"),
+    ("com.apple.siri.tts.voice.en_US.simone.neural.premium", "com.apple.siri.tts.voice.en_US.simone.neural.premium"),
+}
+
 def canonical(value):
     return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
 def bag(values):
@@ -45,12 +57,34 @@ for scope, names in (("subscriber", sorted(counts)), ("asset-set", sorted(before
                 result["configurationMatch"] = bag(expected) == bag(observed)
                 result["nativeSubscriptionNames"] = sorted(item["name"] for item in observed)
                 result["expirationCompared"] = False
+                rows = [row for row in before["subscriptions"] if row["subscriber"] == name]
+                for item in decoded:
+                    candidates = [row for row in rows if canonical(configuration(row)) ==
+                                  canonical({key: item[key] for key in ("name", "assetSets", "usageAliases")})]
+                    if len(candidates) != 1:
+                        expirationEvidence["ambiguousConfiguration"] += 1
+                        continue
+                    db = candidates[0]["expiration"]
+                    native = item["expiration"]
+                    if db is None and native is None:
+                        expirationEvidence["bothNull"] += 1
+                    elif type(db) in (int, float) and type(native) in (int, float):
+                        if abs(db-native) < 0.001:
+                            expirationEvidence["referenceDateCandidate"] += 1
+                        elif abs(db-native-978307200) < 0.001:
+                            expirationEvidence["unixDateCandidate"] += 1
+                        else:
+                            expirationEvidence["numericMismatch"] += 1
+                    else:
+                        expirationEvidence["other:" + type(db).__name__ + ":" + type(native).__name__] += 1
+
             else:
                 expected = before["aggregatedUsages"][name]
                 result["configurationMatch"] = isinstance(expected, list) and bag(expected) == bag(decoded)
         results.append(result)
 after = collect_uaf()
-print(json.dumps({"schemaVersion":1,"databaseStable":before==after,"queries":results,
+present = {(row["subscriber"], row["subscription"]) for row in before["subscriptions"]}
+print(json.dumps({"expirationEvidence":dict(expirationEvidence), "historicalTargets":[{"subscriber":a,"subscription":b,"present":(a,b) in present} for a,b in sorted(targets)], "schemaVersion":1,"databaseStable":before==after,"queries":results,
                   "executionAuthorized":False,"ownershipReconciled":False}, indent=2))
 sys.exit(0 if before==after and all("error" not in r and r["configurationMatch"] is True for r in results) else 2)
 PY
