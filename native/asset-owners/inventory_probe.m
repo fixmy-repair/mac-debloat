@@ -102,8 +102,9 @@ int main(int argc, const char **argv) {
         if ((argc != 3 && argc != 4) || getuid() == 0 || geteuid() == 0) return 1;
         BOOL exporting = argc == 4 && strcmp(argv[1],"export") == 0;
         if (argc == 4 && !exporting) return 1;
+        BOOL verifying = argc == 3 && strcmp(argv[1],"verify") == 0;
         BOOL subscriber = exporting || strcmp(argv[1],"subscriber") == 0;
-        if (!subscriber && strcmp(argv[1],"asset-set")) return 1;
+        if (!verifying && !subscriber && strcmp(argv[1],"asset-set")) return 1;
         if (!strlen(argv[2]) || strlen(argv[2]) > 512) return 1;
         NSString *name = [NSString stringWithUTF8String:argv[2]];
         if (!name) return 1;
@@ -111,6 +112,35 @@ int main(int argc, const char **argv) {
         if (sysctlbyname("kern.osversion",build,&size,NULL,0) || !size ||
             size > sizeof build || build[size-1] || strcmp(build,"26B118")) return 2;
         if (!dlopen("/System/Library/PrivateFrameworks/UnifiedAssetFramework.framework/UnifiedAssetFramework",RTLD_LOCAL|RTLD_NOW)) return 2;
+        if (verifying) {
+            Class subscription = objc_lookUpClass("UAFAssetSetSubscription");
+            if (!subscription || ![subscription supportsSecureCoding]) return 2;
+            NSMutableData *data = [NSMutableData data];
+            unsigned char buffer[4096];
+            size_t count;
+            while ((count = fread(buffer,1,sizeof buffer,stdin)) > 0) {
+                if (data.length + count > 1048576) return 2;
+                [data appendBytes:buffer length:count];
+            }
+            if (ferror(stdin) || !data.length) return 2;
+            @try {
+                NSError *error = nil;
+                NSSet *classes = [NSSet setWithArray:@[subscription,[NSString class],[NSDictionary class],
+                    [NSArray class],[NSNumber class],[NSDate class],[NSNull class],[NSData class],[NSSet class]]];
+                id restored = [NSKeyedUnarchiver unarchivedObjectOfClasses:classes fromData:data error:&error];
+                if (!restored || error) return 2;
+                NSString *failure = nil;
+                NSArray *decoded = decodeSubscriptions(@[restored], &failure);
+                if (decoded.count != 1 || ![decoded[0][@"name"] isEqual:name]) return 2;
+                NSData *output = [NSJSONSerialization dataWithJSONObject:decoded[0] options:0 error:&error];
+                if (!output || error) return 2;
+                fwrite(output.bytes,1,output.length,stdout);
+                return 0;
+            } @catch (NSException *exception) {
+                (void)exception;
+                return 2;
+            }
+        }
         Class cls = objc_lookUpClass("UAFAssetSetManager");
         if (!cls || !matches(class_getClassMethod(cls,@selector(sharedManager)),"@16@0:8")) return 2;
         SEL sel = subscriber ? @selector(subscriptionsForSubscriber:) : @selector(subscribedUsagesForAssetSet:);
