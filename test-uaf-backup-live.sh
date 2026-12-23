@@ -1,0 +1,59 @@
+#!/bin/bash
+set -euo pipefail
+[[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 && "$(id -u)" != 0 ]] || exit 1
+root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+work="$(mktemp -d "${TMPDIR:-/tmp}/md-backup.XXXXXXXX")"
+trap 'rm -rf -- "$work"' EXIT
+/usr/bin/xcrun clang -fobjc-arc -Wall -Wextra -Werror -framework Foundation "$root/native/asset-owners/inventory_probe.m" -o "$work/probe"
+cd "$root"
+/usr/bin/python3 - "$work" <<'PY'
+import base64
+import json
+import math
+import subprocess
+import sys
+from pathlib import Path
+from collections import Counter
+from src.inventory.uaf import collect_uaf
+from src.inventory.account_owner import account_evidence
+from src.subscriptions.backup import encode_backup, validate_backup, save_backup
+
+work = Path(sys.argv[1])
+before = collect_uaf()
+if not account_evidence(before)["accountIdentityVerified"]:
+    raise SystemExit("Account identity not verified")
+counts = Counter((r["subscriber"], r["subscription"]) for r in before["subscriptions"])
+rows = [r for r in before["subscriptions"] if counts[(r["subscriber"], r["subscription"])] == 1]
+if not rows:
+    raise SystemExit("No uniquely identified subscription")
+row = sorted(rows, key=lambda r: (r["subscriber"], r["subscription"]))[0]
+run = subprocess.run([str(work / "probe"), "export", row["subscriber"], row["subscription"]],
+                     capture_output=True, timeout=30, check=True)
+payload = json.loads(run.stdout)
+config = payload["configuration"]
+expected = {"name": row["subscription"], "assetSets": row["configuration"].get("assetSets"),
+            "usageAliases": row["configuration"].get("usageAliases")}
+def canonical(x):
+    return json.dumps(x, sort_keys=True, allow_nan=False)
+if canonical({k: config[k] for k in expected}) != canonical(expected):
+    raise SystemExit("Native configuration mismatch")
+date = config["expiration"]
+expiry = row["expiration"]
+if not (type(expiry) in (int, float) and math.isfinite(expiry) and
+        ((expiry == 0 and date is None) or (expiry != 0 and type(date) in (int, float)
+         and math.isfinite(date) and abs(expiry-date-978307200) < 0.001))):
+    raise SystemExit("Expiration mismatch")
+archive = base64.b64decode(payload["archive"], validate=True)
+record = encode_backup(row["subscriber"], row["subscription"], row["ownerUUID"], expiry, archive)
+path = work / "backup.json"
+save_backup(path, record, row["ownerUUID"])
+if validate_backup(json.loads(path.read_text()), row["ownerUUID"]) != archive:
+    raise SystemExit("Saved archive mismatch")
+after = collect_uaf()
+if before != after or not account_evidence(after)["accountIdentityVerified"]:
+    raise SystemExit("Database or account changed")
+print(json.dumps({"nativeExportVerified": True, "savedArchiveVerified": True,
+                  "privatePermissions": (path.stat().st_mode & 0o777) == 0o600,
+                  "archiveBytes": len(archive), "databaseStable": True,
+                  "temporaryBackup": True, "executionAuthorized": False}, indent=2))
+PY
