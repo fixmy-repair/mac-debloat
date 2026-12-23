@@ -1,5 +1,9 @@
 import unittest
-from src.subscriptions.backup import encode_backup, validate_backup
+import tempfile
+import os
+import json
+from pathlib import Path
+from src.subscriptions.backup import encode_backup, validate_backup, save_backup
 
 OWNER = "12345678-1234-1234-1234-123456789abc"
 
@@ -27,6 +31,19 @@ class BackupTests(unittest.TestCase):
     def test_nonfinite_expiration(self):
         with self.assertRaises(ValueError):
             encode_backup("subscriber", "name", OWNER, float("inf"), b"archive")
+
+    @unittest.skipIf(os.getuid() == 0, "ordinary-user persistence only")
+    def test_persistence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "backup.json"
+            save_backup(path, self.record, OWNER)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(validate_backup(json.loads(path.read_text()), OWNER), b"archive")
+            original = path.read_bytes()
+            with self.assertRaises(FileExistsError):
+                save_backup(path, self.record, OWNER)
+            self.assertEqual(path.read_bytes(), original)
+            self.assertEqual(list(Path(directory).iterdir()), [path])
 
     def test_empty_archive(self):
         with self.assertRaises(ValueError):
