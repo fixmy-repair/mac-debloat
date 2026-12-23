@@ -17,30 +17,31 @@ static BOOL matches(Method m, const char *expected) {
     const char *actual = m ? method_getTypeEncoding(m) : NULL;
     return actual && strcmp(actual, expected) == 0;
 }
-static NSArray *decodeSubscriptions(id value) {
-    if (![value isKindOfClass:[NSArray class]]) return nil;
+static NSArray *decodeSubscriptions(id value, NSString **failure) {
+    if (![value isKindOfClass:[NSArray class]]) { *failure = @"not-array"; return nil; }
     Class cls = objc_lookUpClass("UAFAssetSetSubscription");
-    if (!cls) return nil;
+    if (!cls) { *failure = @"missing-class"; return nil; }
     NSMutableArray *out = [NSMutableArray array];
     for (id item in value) {
-        if (object_getClass(item) != cls) return nil;
+        if (object_getClass(item) != cls) { *failure = @"unexpected-subscription-class"; return nil; }
         NSMutableDictionary *record = [NSMutableDictionary dictionary];
         for (NSString *key in @[@"name",@"assetSets",@"usageAliases",@"expiration"]) {
             SEL sel = NSSelectorFromString(key);
-            if (!matches(class_getInstanceMethod(cls,sel),"@16@0:8")) return nil;
+            if (!matches(class_getInstanceMethod(cls,sel),"@16@0:8")) { *failure = [@"getter-encoding:" stringByAppendingString:key]; return nil; }
             id field = [item valueForKey:key];
             if ([key isEqual:@"expiration"]) {
-                if (field && ![field isKindOfClass:[NSDate class]]) return nil;
+                if (field && ![field isKindOfClass:[NSDate class]]) { *failure = @"expiration-type"; return nil; }
                 record[key] = field ? @([field timeIntervalSinceReferenceDate]) : [NSNull null];
             } else {
                 Class expected = [key isEqual:@"name"] ? [NSString class] : [NSDictionary class];
-                if (!field || ![field isKindOfClass:expected]) return nil;
-                record[key] = field;
+                if ((!field && [key isEqual:@"name"]) || (field && ![field isKindOfClass:expected])) { *failure = [@"field-type:" stringByAppendingString:key]; return nil; }
+                record[key] = field ?: [NSNull null];
             }
         }
         [out addObject:record];
     }
-    return [NSJSONSerialization isValidJSONObject:out] ? out : nil;
+    if (![NSJSONSerialization isValidJSONObject:out]) { *failure = @"non-json-configuration"; return nil; }
+    return out;
 }
 static NSArray *subscriptionContracts(void) {
     Class cls = objc_lookUpClass("UAFAssetSetSubscription");
@@ -89,10 +90,11 @@ int main(int argc, const char **argv) {
         id manager = [cls sharedManager];
         if (!manager || !matches(class_getInstanceMethod(object_getClass(manager),sel),"@24@0:8@16")) return 2;
         id result = subscriber ? [manager subscriptionsForSubscriber:name] : [manager subscribedUsagesForAssetSet:name];
-        NSArray *decoded = subscriber ? decodeSubscriptions(result) :
+        NSString *failure = nil;
+        NSArray *decoded = subscriber ? decodeSubscriptions(result, &failure) :
             ([result isKindOfClass:[NSArray class]] && [NSJSONSerialization isValidJSONObject:result] ? result : nil);
         NSData *json = [NSJSONSerialization dataWithJSONObject:@{@"schemaVersion":@1,@"build":@"26B118",
-            @"scope":@(argv[1]),@"name":name,@"shape":shape(result),@"decoded":decoded ? (id)decoded : [NSNull null],@"subscriptionProperties":subscriber ? subscriptionContracts() : @[],@"executionAuthorized":@NO}
+            @"scope":@(argv[1]),@"name":name,@"shape":shape(result),@"decoded":decoded ? (id)decoded : [NSNull null],@"decodeFailure":failure ?: (decoded ? (id)[NSNull null] : @"unsupported-usage-result"),@"subscriptionProperties":subscriber ? subscriptionContracts() : @[],@"executionAuthorized":@NO}
             options:NSJSONWritingSortedKeys error:NULL];
         if (!json) return 2;
         fwrite(json.bytes,1,json.length,stdout); fputc('\n',stdout);
