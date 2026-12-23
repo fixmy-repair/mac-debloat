@@ -3,6 +3,8 @@
 #import <dispatch/dispatch.h>
 #import <dlfcn.h>
 #import <unistd.h>
+#include <sys/sysctl.h>
+#include <string.h>
 
 typedef void (^UAFCompletion)(id result);
 
@@ -61,6 +63,12 @@ int main(int argc, const char *argv[])
             usage();
             return 0;
         }
+
+        if (getuid() == 0 || geteuid() == 0) return 5;
+        char build[128] = {0};
+        size_t size = sizeof build;
+        if (sysctlbyname("kern.osversion", build, &size, NULL, 0) ||
+            !size || size > sizeof build || build[size-1] || strcmp(build, "26B118")) return 2;
 
         if (!dlopen(
             "/System/Library/PrivateFrameworks/"
@@ -136,43 +144,14 @@ int main(int argc, const char *argv[])
             unsubscribe:subscriptionNames:queue:completion:
         );
 
-        if (![manager respondsToSelector:selector])
-            return 7;
+        Method method = class_getInstanceMethod(object_getClass(manager), selector);
+        const char *encoding = method ? method_getTypeEncoding(method) : NULL;
+        if (![manager respondsToSelector:selector] || !encoding ||
+            strcmp(encoding, "v48@0:8@16@24@32@?40")) return 7;
 
-        dispatch_queue_t queue = dispatch_queue_create(
-            "local.uafctl.completion", DISPATCH_QUEUE_SERIAL
-        );
+        // Mutation remains blocked until transactional rollback and dependency gates exist.
+        NSLog(@"Mutation disabled pending verified recovery and dependency authorization.");
+        return 10;
 
-        dispatch_semaphore_t semaphore =
-            dispatch_semaphore_create(0);
-
-        __block id operationResult = nil;
-
-        [manager unsubscribe:subscriber
-            subscriptionNames:@[subscription]
-            queue:queue
-            completion:^(id result) {
-                operationResult = result;
-                dispatch_semaphore_signal(semaphore);
-            }];
-
-        if (dispatch_semaphore_wait(
-            semaphore,
-            dispatch_time(DISPATCH_TIME_NOW, 30LL * NSEC_PER_SEC)
-        ) != 0) {
-            NSLog(@"Timed out. Outcome unknown. Verify database.");
-            return 8;
-        }
-
-        if (operationResult) {
-            NSLog(@"Operation returned: %@", operationResult);
-            return 9;
-        }
-
-        NSLog(@"Request completed without reported error.");
-        NSLog(@"After: %@",
-              [manager subscriptionsForSubscriber:subscriber]);
-
-        return 0;
     }
 }
