@@ -1,0 +1,1 @@
+Local validation at 878d6fda20d5dd38eb08d3a25409dda8385a5235: 40/40 configuration matches, stable database, no query errors; all eight historical targets absent. 54 uniquely matched configurations: 50 database floats paired with native nil expiration, four numeric dates match Unix epoch conversion within 1 ms. Sentinel values not yet observed. No mutation authorized.
