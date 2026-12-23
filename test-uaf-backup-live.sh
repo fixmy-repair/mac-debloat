@@ -67,6 +67,11 @@ path = work / "backup.json"
 save_backup(path, record, row["ownerUUID"])
 if validate_backup(json.loads(path.read_text()), row["ownerUUID"]) != archive:
     raise SystemExit("Saved archive mismatch")
+saved = validate_backup(json.loads(path.read_text()), row["ownerUUID"])
+restored = subprocess.run([str(work / "probe"), "verify", row["subscription"]],
+                          input=saved, capture_output=True, timeout=30, check=True)
+if canonical(json.loads(restored.stdout)) != canonical(config):
+    raise SystemExit("Independent reconstruction mismatch")
 after = collect_uaf()
 if before != after or not account_evidence(after)["accountIdentityVerified"]:
     raise SystemExit("Database or account changed")
@@ -74,7 +79,7 @@ if permanent:
     save_backup(destination, record, row["ownerUUID"])
     if validate_backup(json.loads(destination.read_text()), row["ownerUUID"]) != archive:
         raise SystemExit("Permanent backup verification failed")
-print(json.dumps({"nativeExportVerified": True, "savedArchiveVerified": True,
+print(json.dumps({"nativeExportVerified": True, "savedArchiveVerified": True, "independentReconstruction": True,
                   "privatePermissions": (path.stat().st_mode & 0o777) == 0o600,
                   "archiveBytes": len(archive), "databaseStable": True,
                   "temporaryBackup": not permanent, "executionAuthorized": False}, indent=2))
