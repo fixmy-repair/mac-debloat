@@ -99,8 +99,10 @@ static NSDictionary *shape(id value) {
 }
 int main(int argc, const char **argv) {
     @autoreleasepool {
-        if (argc != 3 || getuid() == 0 || geteuid() == 0) return 1;
-        BOOL subscriber = strcmp(argv[1],"subscriber") == 0;
+        if ((argc != 3 && argc != 4) || getuid() == 0 || geteuid() == 0) return 1;
+        BOOL exporting = argc == 4 && strcmp(argv[1],"export") == 0;
+        if (argc == 4 && !exporting) return 1;
+        BOOL subscriber = exporting || strcmp(argv[1],"subscriber") == 0;
         if (!subscriber && strcmp(argv[1],"asset-set")) return 1;
         if (!strlen(argv[2]) || strlen(argv[2]) > 512) return 1;
         NSString *name = [NSString stringWithUTF8String:argv[2]];
@@ -119,6 +121,32 @@ int main(int argc, const char **argv) {
         NSString *failure = nil;
         NSArray *decoded = subscriber ? decodeSubscriptions(result, &failure) :
             ([result isKindOfClass:[NSArray class]] && [NSJSONSerialization isValidJSONObject:result] ? result : nil);
+        if (exporting) {
+            if (!decoded || !strlen(argv[3]) || strlen(argv[3]) > 512) return 2;
+            NSString *target = [NSString stringWithUTF8String:argv[3]];
+            NSUInteger found = NSNotFound;
+            for (NSUInteger i=0;i<decoded.count;i++) {
+                if ([decoded[i][@"name"] isEqual:target]) {
+                    if (found != NSNotFound) return 2;
+                    found = i;
+                }
+            }
+            if (found == NSNotFound) return 2;
+            id item = result[found];
+            if (![archiveEvidence(@[item])[@"passed"] isEqual:@1]) return 2;
+            NSError *error = nil;
+            NSData *data = [NSKeyedArchiver archivedDataWithRootObject:item requiringSecureCoding:YES error:&error];
+            if (!data || error || !data.length || data.length > 1048576) return 2;
+            NSSet *classes = [NSSet setWithArray:@[[item class],[NSString class],[NSDictionary class],
+                [NSArray class],[NSNumber class],[NSDate class],[NSNull class],[NSData class],[NSSet class]]];
+            id restored = [NSKeyedUnarchiver unarchivedObjectOfClasses:classes fromData:data error:&error];
+            if (!restored || error || ![decodeSubscriptions(@[restored], &failure) isEqual:@[decoded[found]]]) return 2;
+            NSData *output = [NSJSONSerialization dataWithJSONObject:@{@"configuration":decoded[found],
+                @"archive":[data base64EncodedStringWithOptions:0]} options:0 error:&error];
+            if (!output || error) return 2;
+            fwrite(output.bytes,1,output.length,stdout);
+            return 0;
+        }
         NSData *json = [NSJSONSerialization dataWithJSONObject:@{@"schemaVersion":@1,@"build":@"26B118",
             @"scope":@(argv[1]),@"name":name,@"shape":shape(result),@"archiveEvidence":subscriber && decoded ? archiveEvidence(result) : @{},@"decoded":decoded ? (id)decoded : [NSNull null],@"decodeFailure":failure ?: (decoded ? (id)[NSNull null] : @"unsupported-usage-result"),@"subscriptionProperties":subscriber ? subscriptionContracts() : @[],@"executionAuthorized":@NO}
             options:NSJSONWritingSortedKeys error:NULL];
