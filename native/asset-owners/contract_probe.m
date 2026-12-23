@@ -29,6 +29,12 @@ int main(int argc, char **argv) {
             complete = complete && loaded;
         }
         const Contract contracts[] = {
+            {"UAFAssetSetManager","sharedManager","@16@0:8",YES},
+            {"UAFAssetSetManager","subscriptionsForSubscriber:","@24@0:8@16",NO},
+            {"UAFAssetSetManager","subscribedUsagesForAssetSet:",NULL,NO},
+            {"UAFAssetSetManager","unsubscribe:subscriptionNames:user:userInitiated:queue:completion:","v60@0:8@16@24@32B40@44@?52",NO},
+            {"UAFAssetSetManager","subscribe:subscriptions:user:userInitiated:queue:completion:","v60@0:8@16@24@32B40@44@?52",NO},
+            {"DDSAssetCenter","sharedInstance","@16@0:8",YES},
             {"SFSpeechAssetManager","unsubscribeFromAssetsWithConfigs:clientIdentifier:completionHandler:","v40@0:8@16@24@?32",YES},
             {"SFEntitledAssetManager","unsubscribeFromAssetsWithConfigs:subscriberId:completionHandler:","v40@0:8@16@24@?32",YES},
             {"SFEntitledAssetManager","subscriptionNameForConfig:","@24@0:8@16",YES},
