@@ -31,7 +31,7 @@ int main(int argc, char **argv) {
         const Contract contracts[] = {
             {"UAFAssetSetManager","sharedManager","@16@0:8",YES},
             {"UAFAssetSetManager","subscriptionsForSubscriber:","@24@0:8@16",NO},
-            {"UAFAssetSetManager","subscribedUsagesForAssetSet:",NULL,NO},
+            {"UAFAssetSetManager","subscribedUsagesForAssetSet:","@24@0:8@16",NO},
             {"UAFAssetSetManager","unsubscribe:subscriptionNames:user:userInitiated:queue:completion:","v60@0:8@16@24@32B40@44@?52",NO},
             {"UAFAssetSetManager","subscribe:subscriptions:user:userInitiated:queue:completion:","v60@0:8@16@24@32B40@44@?52",NO},
             {"DDSAssetCenter","sharedInstance","@16@0:8",YES},
