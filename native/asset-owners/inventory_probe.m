@@ -17,6 +17,31 @@ static BOOL matches(Method m, const char *expected) {
     const char *actual = m ? method_getTypeEncoding(m) : NULL;
     return actual && strcmp(actual, expected) == 0;
 }
+static NSArray *decodeSubscriptions(id value) {
+    if (![value isKindOfClass:[NSArray class]]) return nil;
+    Class cls = objc_lookUpClass("UAFAssetSetSubscription");
+    if (!cls) return nil;
+    NSMutableArray *out = [NSMutableArray array];
+    for (id item in value) {
+        if (object_getClass(item) != cls) return nil;
+        NSMutableDictionary *record = [NSMutableDictionary dictionary];
+        for (NSString *key in @[@"name",@"assetSets",@"usageAliases",@"expiration"]) {
+            SEL sel = NSSelectorFromString(key);
+            if (!matches(class_getInstanceMethod(cls,sel),"@16@0:8")) return nil;
+            id field = [item valueForKey:key];
+            if ([key isEqual:@"expiration"]) {
+                if (field && ![field isKindOfClass:[NSDate class]]) return nil;
+                record[key] = field ? @([field timeIntervalSinceReferenceDate]) : [NSNull null];
+            } else {
+                Class expected = [key isEqual:@"name"] ? [NSString class] : [NSDictionary class];
+                if (!field || ![field isKindOfClass:expected]) return nil;
+                record[key] = field;
+            }
+        }
+        [out addObject:record];
+    }
+    return [NSJSONSerialization isValidJSONObject:out] ? out : nil;
+}
 static NSArray *subscriptionContracts(void) {
     Class cls = objc_lookUpClass("UAFAssetSetSubscription");
     if (!cls) return @[];
@@ -64,11 +89,13 @@ int main(int argc, const char **argv) {
         id manager = [cls sharedManager];
         if (!manager || !matches(class_getInstanceMethod(object_getClass(manager),sel),"@24@0:8@16")) return 2;
         id result = subscriber ? [manager subscriptionsForSubscriber:name] : [manager subscribedUsagesForAssetSet:name];
+        NSArray *decoded = subscriber ? decodeSubscriptions(result) :
+            ([result isKindOfClass:[NSArray class]] && [NSJSONSerialization isValidJSONObject:result] ? result : nil);
         NSData *json = [NSJSONSerialization dataWithJSONObject:@{@"schemaVersion":@1,@"build":@"26B118",
-            @"scope":@(argv[1]),@"name":name,@"shape":shape(result),@"subscriptionProperties":subscriber ? subscriptionContracts() : @[],@"executionAuthorized":@NO}
+            @"scope":@(argv[1]),@"name":name,@"shape":shape(result),@"decoded":decoded ? (id)decoded : [NSNull null],@"subscriptionProperties":subscriber ? subscriptionContracts() : @[],@"executionAuthorized":@NO}
             options:NSJSONWritingSortedKeys error:NULL];
         if (!json) return 2;
         fwrite(json.bytes,1,json.length,stdout); fputc('\n',stdout);
-        return result ? 0 : 2;
+        return decoded ? 0 : 2;
     }
 }
