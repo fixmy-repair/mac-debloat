@@ -22,9 +22,9 @@ from pathlib import Path
 from collections import Counter
 from src.inventory.uaf import collect_uaf
 from src.inventory.account_owner import account_evidence
-from src.subscriptions.backup import encode_backup, validate_backup, save_backup
+from src.subscriptions.backup import encode_backup, validate_backup, save_backup, load_backup
 
-work = Path(sys.argv[1])
+work = Path(sys.argv[1]).resolve(strict=True)
 before = collect_uaf()
 evidence = account_evidence(before)
 if not evidence["accountIdentityVerified"] or evidence["matchingSubscriptionCount"] != len(before["subscriptions"]):
@@ -65,9 +65,9 @@ archive = base64.b64decode(payload["archive"], validate=True)
 record = encode_backup(row["subscriber"], row["subscription"], row["ownerUUID"], expiry, archive)
 path = work / "backup.json"
 save_backup(path, record, row["ownerUUID"])
-if validate_backup(json.loads(path.read_text()), row["ownerUUID"]) != archive:
+if load_backup(path, row["ownerUUID"], row["subscriber"], row["subscription"]) != record:
     raise SystemExit("Saved archive mismatch")
-saved = validate_backup(json.loads(path.read_text()), row["ownerUUID"])
+saved = validate_backup(load_backup(path, row["ownerUUID"], row["subscriber"], row["subscription"]), row["ownerUUID"])
 restored = subprocess.run([str(work / "probe"), "verify", row["subscription"]],
                           input=saved, capture_output=True, timeout=30, check=True)
 if canonical(json.loads(restored.stdout)) != canonical(config):
@@ -77,8 +77,17 @@ if before != after or not account_evidence(after)["accountIdentityVerified"]:
     raise SystemExit("Database or account changed")
 if permanent:
     save_backup(destination, record, row["ownerUUID"])
-    if validate_backup(json.loads(destination.read_text()), row["ownerUUID"]) != archive:
+    persisted = load_backup(destination, row["ownerUUID"], row["subscriber"], row["subscription"])
+    if persisted != record:
         raise SystemExit("Permanent backup verification failed")
+    verified = subprocess.run([str(work / "probe"), "verify", row["subscription"]],
+                              input=validate_backup(persisted, row["ownerUUID"]),
+                              capture_output=True, timeout=30, check=True)
+    if canonical(json.loads(verified.stdout)) != canonical(config):
+        raise SystemExit("Permanent backup reconstruction mismatch")
+    final = collect_uaf()
+    if final != before or not account_evidence(final)["accountIdentityVerified"]:
+        raise SystemExit("Database or account changed after permanent backup")
 print(json.dumps({"nativeExportVerified": True, "savedArchiveVerified": True, "independentReconstruction": True,
                   "privatePermissions": (path.stat().st_mode & 0o777) == 0o600,
                   "archiveBytes": len(archive), "databaseStable": True,
