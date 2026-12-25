@@ -15,6 +15,10 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from core.policy import validate_profiles
+from core.profiles import PROFILES, compatibility, compatible
+from inventory.security import security_status
+from inventory.baseline import baseline
+from subscriptions.verified import verify_subscription
 from core.planner import create_plan
 from inventory.system import collect_system
 from inventory.uaf import collect_uaf
@@ -31,7 +35,7 @@ from recovery.allocation import analyze_allocation
 from recovery.catalog import build_catalog
 from recovery.restore_planner import build_restore_plan
 
-VERSION = "0.7.0-dev"
+VERSION = "0.8.0-dev"
 
 def current_owner_uuid():
     username = pwd.getpwuid(os.getuid()).pw_name
@@ -68,7 +72,8 @@ def emit(data, output=None):
     if output:
         destination = Path(output).expanduser()
 
-        with destination.open("x") as stream:
+        fd = os.open(destination, os.O_EXCL | os.O_CREAT | os.O_WRONLY, 0o600)
+        with os.fdopen(fd, "w") as stream:
             stream.write(content)
 
         print(f"Report saved: {destination}")
@@ -86,8 +91,8 @@ def collect_inventory():
 
     return inventory
 
-def combined_plan(inventory):
-    result = create_plan(ROOT, inventory)
+def combined_plan(inventory, profile):
+    result = create_plan(ROOT, inventory, profile)
 
     uaf_plan = plan_subscriptions(
         ROOT,
@@ -147,7 +152,7 @@ def combined_plan(inventory):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Version-aware macOS debloat utility"
+        description="Version-aware macOS debloat utility", allow_abbrev=False
     )
 
     parser.add_argument(
@@ -156,6 +161,8 @@ def main():
         version=VERSION
     )
 
+    parser.add_argument("--profile", choices=PROFILES, default="secure")
+    parser.add_argument("--dry-run", action="store_true", help="Never write reports or backups")
     commands = parser.add_subparsers(
         dest="command",
         required=True
@@ -250,19 +257,64 @@ def main():
     restore.add_argument("--output")
     restore.add_argument("--summary", action="store_true")
 
+    for name in ("compatibility", "baseline"):
+        command = commands.add_parser(name, help="Inspect " + name + " without changes")
+        command.add_argument("--output")
+    for name in ("backup", "verify-backup"):
+        command = commands.add_parser(name, help="Independently reconstruct one UAF subscription")
+        command.add_argument("subscriber")
+        command.add_argument("subscription")
+        if name == "backup":
+            command.add_argument("--save", type=Path, help="Publish to a new absolute private path")
+        else:
+            command.add_argument("backup", type=Path)
+
+    for command in commands.choices.values():
+        command.allow_abbrev = False
+        command.add_argument("--profile", choices=PROFILES, default=argparse.SUPPRESS)
+        command.add_argument("--dry-run", action="store_true", default=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.dry_run and getattr(args, "output", None):
+        parser.error("--dry-run cannot write a report")
 
     if platform.system() != "Darwin":
         raise RuntimeError("macOS is required")
 
-    if os.geteuid() == 0:
+    if os.getuid() == 0 or os.geteuid() != os.getuid():
         raise RuntimeError(
             "Run as the logged-in desktop user"
         )
 
     build = current_build()
 
+    architecture = platform.machine()
+    if args.command == "compatibility":
+        report = compatibility(build, architecture, args.profile, security_status())
+        if report["reviewedPlatform"]:
+            validate_profiles(ROOT, build)
+        emit(report, args.output)
+        return 2 if report["blockers"] else 0
+    if not compatible(build, architecture):
+        raise RuntimeError("Unreviewed platform. Run compatibility for diagnostics.")
     validate_profiles(ROOT, build)
+
+    if args.command == "baseline":
+        report = baseline()
+        if current_build() != build:
+            raise RuntimeError("Build changed during collection")
+        report.update(build=build, profile=args.profile, security=security_status(),
+                      executionAuthorized=False)
+        emit(report, args.output)
+        return 0
+
+    if args.command in ("backup", "verify-backup"):
+        existing = args.command == "verify-backup"
+        path = args.backup if existing else None if args.dry_run else args.save
+        result = verify_subscription(ROOT / "bin/uaf-inventory",
+                                     (args.subscriber, args.subscription), path, existing=existing)
+        result.update(profile=args.profile, dryRun=not existing and path is None)
+        emit(result)
+        return 0
 
     if args.command == "restore-plan":
         result = build_restore_plan(Path.home() / ".mac-debloat", build, deep=args.deep, evidence_path=args.evidence)
@@ -434,7 +486,11 @@ def main():
         emit(inventory, args.output)
         return 0
 
-    result = combined_plan(inventory)
+    result = combined_plan(inventory, args.profile)
+    result["dryRun"] = True
+    result["compatibility"] = compatibility(build, architecture, args.profile, security_status())
+    if args.command == "status" or args.summary:
+        result["compatibility"].pop("operations")
 
     if args.command == "status":
         result.pop("operations")
@@ -457,7 +513,7 @@ def main():
 
     emit(result, args.output)
 
-    return 2 if result["warnings"] else 0
+    return 2 if result["warnings"] or result["compatibility"]["blockers"] else 0
 
 if __name__ == "__main__":
     try:

@@ -1,6 +1,11 @@
 from core.policy import load_profile, validate_profiles
 
-def create_plan(root, inventory):
+from core.profiles import PROFILES
+
+
+def create_plan(root, inventory, security_profile="secure"):
+    if security_profile not in PROFILES:
+        raise ValueError("Unknown profile")
     build = inventory["system"]["build"]
 
     validation = validate_profiles(root, build)
@@ -48,7 +53,7 @@ def create_plan(root, inventory):
         inventory["applications"]["system"]
     )
 
-    for name in applications["remove"]:
+    for name in applications["remove"] if security_profile == "advanced" else ():
         operations.append({
             "type": "application",
             "target": name,
@@ -96,7 +101,7 @@ def create_plan(root, inventory):
         and campo.get("Enabled") is False
     )
 
-    if not campo_disabled:
+    if security_profile == "advanced" and not campo_disabled:
         warnings.append({
             "type": "missing-feature-prerequisite",
             "target": "IntelligenceFlow/Campo",
@@ -107,6 +112,8 @@ def create_plan(root, inventory):
         "schemaVersion": 1,
         "build": build,
         "mode": "read-only",
+        "profile": security_profile,
+        "executionAuthorized": False,
         "policy": validation,
         "summary": {
             "totalOperations": len(operations),

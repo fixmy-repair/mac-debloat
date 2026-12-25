@@ -43,3 +43,11 @@ Release gate: secure profile must pass its full acceptance suite independently. 
   targets were absent, so withdrawal testing requires a different fixture Mac.
   Local Python suite passed 117 tests after correcting the Darwin temporary path
   assertion. Native evidence fixtures passed under UBSan.
+- Added a shared operation catalog, explicit profile selection and a read-only
+  security and build report. Secure plans exclude protected app removal.
+  Unprivileged boot policy and positive AMFI evidence remain unknown. Current
+  reduced-security 26B118 sample (2026-12-25 UTC) saw 265 bundles, 1,942,417,408
+  allocated bytes, 33,063,804,928 Data bytes available, 54 subscriptions, 488
+  user jobs, 76.93% CPU idle, 7557M physical memory used and pressure level 1.
+  This was a working machine, not a controlled idle or stock benchmark.
+  The booted snapshot reported a broken seal. No policy changes performed.
