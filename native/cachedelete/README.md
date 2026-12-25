@@ -15,3 +15,11 @@ Run from repository root, without sudo:
 ```
 
 Exit 2 means unsupported build or missing symbols; no cleanup is authorized.
+
+
+The separate query probe is built as `bin/cache-query`. The consolidated
+`./bin/mac-debloat cachedelete --urgency 1` command requests only MobileAsset,
+checks the exact response scope, and reports eligibility and staging blockers.
+It exits 2 because purge authorization is unavailable. The paired all-service
+and filtered queries in `test-cachedelete-query.sh` are for read-only research.
+Neither a symbol nor matching estimates establish purge isolation.

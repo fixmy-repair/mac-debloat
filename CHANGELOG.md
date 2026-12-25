@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0-dev
+
+- Integrate independently reconstructed, non-overwriting subscription backups.
+- Add profile-aware planning, security and compatibility diagnostics, baseline
+  comparisons and read-only native preflight.
+- Add a private transaction journal, restart inspection, and fixture coverage
+  for interrupted withdrawal and restoration.
+- Report strictly scoped MobileAsset estimates. Live mutations remain disabled.
+- Document pending physical validation and independent recovery requirements.
+
 ## 0.6.1-dev
 
 - Correct recovery catalog error propagation.

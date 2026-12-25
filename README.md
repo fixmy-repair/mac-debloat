@@ -5,14 +5,22 @@ dependency analysis and recovery utility.
 
 ## Development status
 
-Version: 0.6.1-dev
+Version 0.8.0-dev
 
-The current primary CLI is read-only.
-Native research utilities may expose mutation commands,
-but those commands are not integrated into an authorized
-execution workflow.
+The CLI inspects macOS, simulates plans, saves private subscription backups
+and prepares local withdrawal journals. Live withdrawal, restoration,
+CacheDelete purge and system changes remain disabled. Native reconstruction
+verifies an archive. Live recovery still needs independent daemon testing.
 
-## Validated environment
+**Secure is the default.** Advanced requires explicit selection on each
+invocation and includes historical protected application plans. Neither
+profile alters macOS protections. The development Mac had reduced protections.
+Testing with full security, a sealed boot and a normal update remains open.
+
+See the [support matrix, transaction guide and validation checklist](docs/releases/v0.8.0-dev.md)
+and [security release plan](research/security-release-plan.md).
+
+## Reviewed development environment
 
 - macOS 27.2
 - Build 26B118
@@ -21,7 +29,7 @@ execution workflow.
 - Python 3 standard library
 - Objective-C native framework interoperability
 
-Unsupported macOS builds are rejected by policy.
+Only the compatibility report is available on unreviewed builds or architectures.
 
 ## Design principles
 
@@ -42,10 +50,21 @@ Unsupported macOS builds are rejected by policy.
 ## Usage
 
     ./bin/mac-debloat --help
+    ./bin/mac-debloat compatibility
+    ./bin/mac-debloat preflight
+    ./bin/mac-debloat baseline
     ./bin/mac-debloat validate-policy
     ./bin/mac-debloat audit
     ./bin/mac-debloat status
     ./bin/mac-debloat plan --summary
+    ./bin/mac-debloat plan --profile advanced --dry-run --summary
+    ./bin/mac-debloat cachedelete --urgency 1 --dry-run
+
+Use an ordinary console account. Build the native tools before private
+framework checks. Use `backup --help` and `verify-backup --help` for single
+subscription backups. Use `withdraw`, `recover` and `restore` only as described
+in the [transaction guide](docs/releases/v0.8.0-dev.md). The legacy
+`restore-plan` command inspects historical asset mappings separately.
 
 ### Subscription analysis
 
@@ -80,6 +99,17 @@ Deep recovery scans may read several gigabytes of data.
 
     PYTHONPATH=src /usr/bin/python3 \
       -m unittest discover -s tests -v
+
+    /usr/bin/python3 -m unittest discover -s native/cachedelete -v
+    /bin/bash test-native-evidence.sh
+
+For local combined sanitizer coverage with an installed LLVM toolchain:
+
+    MD_CLANG=/opt/homebrew/opt/llvm/bin/clang MD_SANITIZERS=address,undefined /bin/bash test-native-evidence.sh
+
+Run `/bin/bash test-uaf-backup-live.sh` separately on the reviewed Mac for
+temporary native export and independent reconstruction. CI uses synthetic
+fixtures and syntax checks.
 
 ## Security and recovery
 
