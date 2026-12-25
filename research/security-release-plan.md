@@ -78,3 +78,8 @@ validation. The current CLI cannot verify Full Security or positive AMFI status.
   Advanced listed 30. Both preflights returned blocked as intended. The
   permanent archive passed a later CLI readback, and withdrawal of its
   unapproved target was rejected without a journal write.
+- GitHub recorded #5 as merged into the development branch at `83ade32`.
+  PR #4 run 51865758918 also exhausted hosted runner acquisition before any
+  tests started. Move automatic fixtures to macOS 26 arm64 and allow manual
+  retries on macOS 15 arm64 or Intel. Keep the same test steps and sanitizer
+  requirements on each image. Hosted runs do not change the supported build.

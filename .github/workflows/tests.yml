@@ -4,13 +4,24 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      image:
+        description: macOS fixture runner
+        type: choice
+        default: macos-26
+        options:
+          - macos-26
+          - macos-15
+          - macos-15-intel
 
 permissions:
   contents: read
 
 jobs:
   fixtures:
-    runs-on: macos-15
+    # Keep automatic checks on Apple silicon. Manual retries can use a
+    # different hosted pool when GitHub cannot allocate an arm64 runner.
+    runs-on: ${{ inputs.image == 'macos-15-intel' && 'macos-15-intel' || inputs.image == 'macos-15' && 'macos-15' || 'macos-26' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
