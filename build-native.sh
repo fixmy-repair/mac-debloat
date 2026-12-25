@@ -75,9 +75,14 @@ echo "=== BUILDING UAFCTL ==="
     -o "$STAGING/uafctl"
 
 echo
+"$CLANG" "${FLAGS[@]}" "$ROOT/native/asset-owners/inventory_probe.m" -o "$STAGING/uaf-inventory"
+"$CLANG" "${FLAGS[@]}" "$ROOT/native/asset-owners/contract_probe.m" -o "$STAGING/owner-contracts"
+"$CLANG" "${FLAGS[@]}" -framework CoreFoundation "$ROOT/native/cachedelete/query_probe.m" -o "$STAGING/cache-query"
+
 echo "=== VERIFYING BINARIES ==="
 
-for binary in resolve-alias uafctl; do
+binaries=(resolve-alias uafctl uaf-inventory owner-contracts cache-query)
+for binary in "${binaries[@]}"; do
     [[ -x "$STAGING/$binary" ]] ||
         fail "Missing compiled binary: $binary"
 
@@ -87,15 +92,8 @@ for binary in resolve-alias uafctl; do
     file "$STAGING/$binary"
 done
 
-mv -f "$STAGING/resolve-alias" \
-    "$ROOT/bin/resolve-alias"
-
-mv -f "$STAGING/uafctl" \
-    "$ROOT/bin/uafctl"
-
-echo
+for binary in "${binaries[@]}"; do
+    mv -f "$STAGING/$binary" "$ROOT/bin/$binary"
+    shasum -a 256 "$ROOT/bin/$binary"
+done
 echo "Native components built successfully."
-
-shasum -a 256 \
-    "$ROOT/bin/resolve-alias" \
-    "$ROOT/bin/uafctl"

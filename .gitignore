@@ -46,3 +46,9 @@ __pycache__/
 # Editor settings
 .vscode/
 .idea/
+/bin/uaf-inventory
+/bin/owner-contracts
+/bin/cache-query
+/bin/.build.*/
+*.uaf.json
+*.journal.json

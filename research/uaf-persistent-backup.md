@@ -9,8 +9,8 @@ current-user-owned mode-0700 directory and mode-0600 regular file, rejects
 symlinks, hard links, duplicate JSON keys, oversized files and incorrect
 subscription identities. It verifies the archive SHA-256 and checks the file for
 observable changes during the read. The checksum does not authenticate metadata
-or protect against modification by the same user. Mode bits do not establish
-absence of extended ACLs; use a trusted private directory and do not run as root.
+or protect against modification by the same user. On Darwin the reader and writer reject recorded extended ACLs on the parent
+and file. Use a trusted private directory and do not run as root.
 
 Publication uses an exclusive temporary file, file sync, non-overwriting hard
 link, temporary-file removal and directory sync. If directory sync fails, the

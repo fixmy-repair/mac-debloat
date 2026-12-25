@@ -44,7 +44,7 @@ class BackupTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 save_backup(path, self.record, OWNER)
             self.assertEqual(path.read_bytes(), original)
-            self.assertEqual(list(Path(directory).iterdir()), [path])
+            self.assertEqual(list(path.parent.iterdir()), [path])
 
     @unittest.skipIf(os.getuid() == 0, "ordinary-user persistence only")
     def test_untrusted_files(self):
@@ -96,7 +96,7 @@ class BackupTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             parent = Path(directory).resolve()
             path = parent / "backup.json"
-            with patch("src.subscriptions.backup.os.fsync", side_effect=OSError("sync failed")):
+            with patch("src.subscriptions.private.os.fsync", side_effect=OSError("sync failed")):
                 with self.assertRaises(OSError):
                     save_backup(path, self.record, OWNER)
             self.assertEqual(list(parent.iterdir()), [])
@@ -106,7 +106,7 @@ class BackupTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             parent = Path(directory).resolve()
             path = parent / "backup.json"
-            with patch("src.subscriptions.backup.os.fsync", side_effect=[None, OSError("sync failed")]):
+            with patch("src.subscriptions.private.os.fsync", side_effect=[None, OSError("sync failed")]):
                 with self.assertRaises(OSError):
                     save_backup(path, self.record, OWNER)
             self.assertEqual(load_backup(path, OWNER, "subscriber", "name"), self.record)

@@ -32,3 +32,14 @@ Retain an explicitly opt-in advanced profile for operations that require reduced
 - [ ] Publish a per-build, per-profile operation support matrix, known limitations and recovery instructions. Mark unsupported or untested operations explicitly.
 
 Release gate: secure profile must pass its full acceptance suite independently. Advanced profile must pass its own safety and recovery suite before being advertised as supported; unfinished advanced operations remain unavailable. Neither profile may silently downgrade security or bypass build gates. Existing advanced functionality is retained for review and validation, not discarded merely because it cannot run with full security.
+
+## Implementation log
+
+- Integrated the four stacked PR #5 commits locally on the PR #4 branch. On
+  arm64 26B118 the temporary and permanent paths passed independent readback,
+  native reconstruction, account and database stability checks. One preserved
+  speech subscription was backed up outside the repository. No live restoration.
+  Native inventory matched 54 rows over 40 queries. All eight allowlisted
+  targets were absent, so withdrawal testing requires a different fixture Mac.
+  Local Python suite passed 117 tests after correcting the Darwin temporary path
+  assertion. Native evidence fixtures passed under UBSan.
