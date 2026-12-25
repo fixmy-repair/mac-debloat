@@ -14,7 +14,7 @@ from .verified import (assert_stable, compare_configuration, owned_inventory,
 
 def native_collections(binary, data, target, asset_sets):
     """Include explicitly absent subscriber and usage keys to detect stale native state."""
-    groups = {target[0]: {}}
+    groups = {target[0]: {}} if target else {}
     for row in data["subscriptions"]:
         rows = groups.setdefault(row["subscriber"], {})
         if row["subscription"] in rows:

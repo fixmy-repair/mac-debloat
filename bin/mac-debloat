@@ -15,6 +15,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from core.policy import validate_profiles
+from core.preflight import preflight
+from assets.cachedelete import estimate
 from core.profiles import PROFILES, compatibility, compatible
 from inventory.security import security_status
 from inventory.baseline import baseline
@@ -259,7 +261,10 @@ def main():
     restore.add_argument("--output")
     restore.add_argument("--summary", action="store_true")
 
-    for name in ("compatibility", "baseline"):
+    cache = commands.add_parser("cachedelete", help="Estimate MobileAsset purgeable bytes only")
+    cache.add_argument("--urgency", type=int, choices=range(1, 5), default=1)
+    cache.add_argument("--output")
+    for name in ("compatibility", "baseline", "preflight"):
         command = commands.add_parser(name, help="Inspect " + name + " without changes")
         command.add_argument("--output")
     for name in ("backup", "verify-backup"):
@@ -307,6 +312,15 @@ def main():
     if not compatible(build, architecture):
         raise RuntimeError("Unreviewed platform. Run compatibility for diagnostics.")
     validate_profiles(ROOT, build)
+
+    if args.command in ("preflight", "cachedelete"):
+        report = (preflight(ROOT, build, architecture, args.profile) if args.command == "preflight"
+                  else estimate(ROOT, args.urgency))
+        if current_build() != build:
+            raise RuntimeError("Build changed during checks")
+        report["profile"] = args.profile
+        emit(report, args.output)
+        return 2 if report["blockers"] else 0
 
     if args.command in ("withdraw", "restore", "recover"):
         result = inspect(args.backup, (args.subscriber, args.subscription), args.profile,

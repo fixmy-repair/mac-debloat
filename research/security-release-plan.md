@@ -56,3 +56,10 @@ Release gate: secure profile must pass its full acceptance suite independently. 
   implemented. Submission and receipt handling tested with fixtures only. No
   live transport. Blocked by absent targets, unverified completion semantics,
   independent recovery and daemon acceptance evidence. Never automatically replay.
+- Consolidated read-only preflight passed the 16 encoding checks and native
+  inventory comparisons on 26B118. Correlation reported 295 unmatched selectors,
+  16 identity-unresolved bundles and nine unmatched bundles. These block cleanup.
+  Eight paired CacheDelete queries agreed on MobileAsset estimates of 0, 0,
+  25,238,297 and 116,744,579 bytes at urgencies 1 through 4. Eligibility was
+  positive. Download idleness, purge ABI, isolation and regeneration remain
+  unverified. No purge request was sent.
