@@ -189,7 +189,10 @@ def collect_uaf(database=DB):
 
             usages[name] = decode_archive(blob)
 
-        registered = {row[0] for row in connection.execute("SELECT k0 FROM UserInformation")}
+        keys = [row[0] for row in connection.execute("SELECT k0 FROM UserInformation")]
+        registered = set(keys)
+        if len(registered) != len(keys):
+            raise InventoryError("Ambiguous user registration")
         owner_counts = {}
         for entry in subscriptions:
             owner = entry["ownerUUID"]

@@ -14,7 +14,9 @@ case "$sanitizers" in
     *) echo "Unsupported sanitizer selection" >&2; exit 1 ;;
 esac
 echo "Building native evidence fixtures (sanitizers: $sanitizers)"
-/usr/bin/xcrun clang -std=c11 -D_DARWIN_C_SOURCE -Wall -Wextra -Werror \
+compiler="${MD_CLANG:-$(/usr/bin/xcrun --find clang)}"
+[[ "$compiler" == /* && -x "$compiler" ]] || exit 1
+"$compiler" -isysroot "$(/usr/bin/xcrun --show-sdk-path)" -std=c11 -D_DARWIN_C_SOURCE -Wall -Wextra -Werror \
     -g -fsanitize="$sanitizers" -fno-sanitize-recover=all -fno-omit-frame-pointer \
     "$src/manifest_reader.c" "$src/directory_reader.c" "$src/trust_checks.c" "$src/trusted_child.c" "$src/trusted_root.c" "$src/directory_provision.c" \
     "$src/test_manifest_reader.c" -o "$work/test-manifest"

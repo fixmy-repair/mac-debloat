@@ -32,3 +32,38 @@ def baseline():
             "subscriptionCount": len(rows),
             "subscriptionSetSHA256": hashlib.sha256(canonical(identities).encode()).hexdigest(),
             "bundleSetSHA256": hashlib.sha256(canonical(bundles).encode()).hexdigest()}
+
+
+def compare_samples(previous, current):
+    """Untrusted reports can describe drift but cannot establish compatibility."""
+    for sample in (previous, current):
+        if (not isinstance(sample, dict) or sample.get("executionAuthorized") is not False
+                or sample.get("schemaVersion") != 1 or type(sample["schemaVersion"]) is not int
+                or sample.get("profile") not in ("secure", "advanced")
+                or not isinstance(sample.get("security"), dict)
+                or not isinstance(sample.get("build"), str) or not sample["build"]
+                or not isinstance(sample.get("assetSummary"), dict)
+                or sample["assetSummary"].get("errors") != 0):
+            raise ValueError("Incomplete baseline")
+        for name in ("subscriptionSetSHA256", "bundleSetSHA256"):
+            if not re.fullmatch("[a-f0-9]{64}", sample[name]):
+                raise ValueError("Invalid baseline digest")
+        for number in (sample["availableBytes"], sample["subscriptionCount"], sample["userServiceCount"],
+                       sample["assetSummary"]["allocatedBytes"], sample["assetSummary"]["bundles"]):
+            if type(number) is not int or number < 0:
+                raise ValueError("Invalid baseline count")
+    return {
+        "buildChanged": previous["build"] != current["build"],
+        "profileChanged": previous["profile"] != current["profile"],
+        "securityChanged": sorted(k for k in current["security"]
+                                  if current["security"][k] != previous["security"].get(k)),
+        "availableBytesDelta": current["availableBytes"] - previous["availableBytes"],
+        "allocatedBytesDelta": (current["assetSummary"]["allocatedBytes"]
+                                - previous["assetSummary"]["allocatedBytes"]),
+        "serviceCountDelta": current["userServiceCount"] - previous["userServiceCount"],
+        "subscriptionCountDelta": current["subscriptionCount"] - previous["subscriptionCount"],
+        "bundleCountDelta": current["assetSummary"]["bundles"] - previous["assetSummary"]["bundles"],
+        "subscriptionSetChanged": current["subscriptionSetSHA256"] != previous["subscriptionSetSHA256"],
+        "bundleSetChanged": current["bundleSetSHA256"] != previous["bundleSetSHA256"],
+        "advisoryOnly": True, "revalidationRequired": True,
+    }

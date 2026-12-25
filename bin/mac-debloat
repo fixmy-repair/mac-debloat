@@ -12,6 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "src"))
 
 from core.policy import validate_profiles
@@ -19,8 +20,9 @@ from core.preflight import preflight
 from assets.cachedelete import estimate
 from core.profiles import PROFILES, compatibility, compatible
 from inventory.security import security_status
-from inventory.baseline import baseline
-from subscriptions.verified import verify_subscription
+from inventory.baseline import baseline, compare_samples
+from subscriptions.private import read_private
+from subscriptions.verified import verify_ownership, verify_subscription
 from subscriptions.journal import inspect
 from subscriptions.observation import LiveObserver
 from core.planner import create_plan
@@ -267,6 +269,8 @@ def main():
     for name in ("compatibility", "baseline", "preflight"):
         command = commands.add_parser(name, help="Inspect " + name + " without changes")
         command.add_argument("--output")
+        if name == "baseline":
+            command.add_argument("--before", type=Path, help="Compare a private prior baseline")
     for name in ("backup", "verify-backup"):
         command = commands.add_parser(name, help="Independently reconstruct one UAF subscription")
         command.add_argument("subscriber")
@@ -333,17 +337,20 @@ def main():
         report = baseline()
         if current_build() != build:
             raise RuntimeError("Build changed during collection")
-        report.update(build=build, profile=args.profile, security=security_status(),
+        report.update(schemaVersion=1, build=build, profile=args.profile, security=security_status(),
                       executionAuthorized=False)
+        if args.before:
+            report["comparison"] = compare_samples(read_private(args.before, 65536), report)
         emit(report, args.output)
         return 0
 
     if args.command in ("backup", "verify-backup"):
         existing = args.command == "verify-backup"
-        path = args.backup if existing else None if args.dry_run else args.save
+        path = args.backup if existing else args.save
         result = verify_subscription(ROOT / "bin/uaf-inventory",
-                                     (args.subscriber, args.subscription), path, existing=existing)
-        result.update(profile=args.profile, dryRun=not existing and path is None)
+                                     (args.subscriber, args.subscription), path,
+                                     existing=existing, dry_run=args.dry_run)
+        result.update(profile=args.profile, dryRun=args.dry_run or (not existing and path is None))
         emit(result)
         return 0
 
@@ -502,6 +509,8 @@ def main():
                     "blockers": result["blockers"]
                 }
 
+        result["profile"] = args.profile
+        result["executionAuthorized"] = False
         emit(result, args.output)
 
         return 0 if analysis["status"] == "passed" else 2
@@ -517,6 +526,7 @@ def main():
         emit(inventory, args.output)
         return 0
 
+    verify_ownership(inventory["uaf"], inventory["system"]["ownerUUID"])
     result = combined_plan(inventory, args.profile)
     result["dryRun"] = True
     result["compatibility"] = compatibility(build, architecture, args.profile, security_status())

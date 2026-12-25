@@ -23,6 +23,8 @@ def account_evidence(inventory):
         if not match:
             return result
         account = uuid.UUID(match.group(1))
+        if not account.int or os.stat("/dev/console").st_uid != os.getuid():
+            return result
         def matches(value):
             try:
                 return uuid.UUID(value) == account

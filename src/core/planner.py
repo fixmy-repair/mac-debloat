@@ -1,5 +1,4 @@
 from core.policy import load_profile, validate_profiles
-
 from core.profiles import PROFILES
 
 

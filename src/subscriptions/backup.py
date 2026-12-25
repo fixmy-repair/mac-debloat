@@ -70,8 +70,8 @@ def load_backup(path, expected_owner, subscriber, name):
 def save_backup(path, record, expected_owner):
     """Publish a new mode-0600 backup without overwriting an existing backup.
 
-    Not for privileged use. Caller must control the parent path. Darwin ACLs are rejected. A directory fsync error is
-    reported even if the new file is already visible; do not assume rollback.
+    Not for privileged use. Caller must control the parent path. Darwin ACLs are
+    rejected. A directory sync error can leave a visible, unconfirmed file.
     """
     _ordinary_user()
     validate_backup(record, expected_owner)

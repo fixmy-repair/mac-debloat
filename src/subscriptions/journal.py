@@ -163,7 +163,13 @@ def inspect(backup, target, profile, observer, operation="recover", *, prepare=F
             present = not present
             append()
 
+        guidance = {
+            "none": "verify-backup", "prepared": "no-submission-recorded",
+            "withdrawing": "verify-withdrawal-receipt", "withdrawn": "review-restoration",
+            "restoring": "verify-restoration-receipt", "restored": "review-live-state",
+        }
         return {"build": BUILD, "profile": profile, "operation": operation,
+                "recoveryGuidance": guidance[phase], "automaticRetry": False,
                 "phase": phase, "present": present, "blockers": blockers,
                 "independentReconstruction": True, "executionAuthorized": False,
                 "liveRestorationVerified": False, "dryRun": transport is None and not prepare}

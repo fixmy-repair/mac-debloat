@@ -2,13 +2,14 @@
 import base64
 import json
 import math
+import os
 import subprocess
 
 from inventory.account_owner import account_evidence
 from inventory.uaf import collect_uaf
 from .backup import BUILD, encode_backup, load_backup, save_backup, validate_backup
 from .dependencies import canonical
-from .private import _unique_object
+from .private import _unique_object, open_parent
 
 
 def probe(binary, *args, archive=None):
@@ -17,8 +18,7 @@ def probe(binary, *args, archive=None):
     return json.loads(run.stdout, object_pairs_hook=_unique_object)
 
 
-def owned_inventory():
-    data = collect_uaf()
+def verify_ownership(data, expected_owner=None):
     account = account_evidence(data)
     evidence = data["ownerEvidence"]
     count = len(data["subscriptions"])
@@ -33,6 +33,13 @@ def owned_inventory():
             and evidence["rowsWithMatchingKey"] == count
             and evidence["rowsWithoutMatchingKey"] == 0):
         raise ValueError("Incomplete database and console account association")
+    if expected_owner is not None and data["owners"][0].upper() != expected_owner.upper():
+        raise ValueError("Console owner changed during inventory")
+
+
+def owned_inventory():
+    data = collect_uaf()
+    verify_ownership(data)
     return data
 
 
@@ -85,10 +92,22 @@ def assert_stable(before):
         raise ValueError("Database or account changed during verification")
 
 
-def verify_subscription(binary, target, destination=None, *, existing=False):
+def verify_subscription(binary, target, destination=None, *, existing=False, dry_run=False):
     """Saving is explicit. Without a destination verify in memory only."""
     if destination is not None and not destination.is_absolute():
         raise ValueError("Use an absolute backup path")
+    if dry_run and not existing and destination is not None:
+        fd, leaf = open_parent(destination)
+        try:
+            try:
+                os.stat(leaf, dir_fd=fd, follow_symlinks=False)
+            except FileNotFoundError:
+                pass
+            else:
+                raise FileExistsError("Destination already exists")
+        finally:
+            os.close(fd)
+        destination = None
     before = owned_inventory()
     row = target_row(before, target)
     owner = row["ownerUUID"]

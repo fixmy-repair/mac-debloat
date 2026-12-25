@@ -63,3 +63,9 @@ Release gate: secure profile must pass its full acceptance suite independently. 
   25,238,297 and 116,744,579 bytes at urgencies 1 through 4. Eligibility was
   positive. Download idleness, purge ABI, isolation and regeneration remain
   unverified. No purge request was sent.
+- Added advisory baseline comparisons, dry-run CLI checks and console account
+  gates for legacy planning. Two same-boot baseline captures agreed on the
+  subscription and bundle sets. No reboot, OS update or security restoration.
+  144 Python fixtures and three eligibility fixtures passed. Apple Clang UBSan
+  and Homebrew LLVM 22.1.8 ASan plus UBSan passed. Apple Clang ASan timed out
+  before fixture setup. Remote PR #4 run 51456263674 did not acquire a runner.
