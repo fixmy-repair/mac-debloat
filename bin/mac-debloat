@@ -19,6 +19,8 @@ from core.profiles import PROFILES, compatibility, compatible
 from inventory.security import security_status
 from inventory.baseline import baseline
 from subscriptions.verified import verify_subscription
+from subscriptions.journal import inspect
+from subscriptions.observation import LiveObserver
 from core.planner import create_plan
 from inventory.system import collect_system
 from inventory.uaf import collect_uaf
@@ -269,6 +271,14 @@ def main():
         else:
             command.add_argument("backup", type=Path)
 
+    for name in ("withdraw", "restore", "recover"):
+        command = commands.add_parser(name, help="Reconcile UAF transaction evidence without live changes")
+        command.add_argument("subscriber")
+        command.add_argument("subscription")
+        command.add_argument("backup", type=Path)
+        if name == "withdraw":
+            command.add_argument("--prepare", action="store_true", help="Record verified intent only")
+
     for command in commands.choices.values():
         command.allow_abbrev = False
         command.add_argument("--profile", choices=PROFILES, default=argparse.SUPPRESS)
@@ -297,6 +307,13 @@ def main():
     if not compatible(build, architecture):
         raise RuntimeError("Unreviewed platform. Run compatibility for diagnostics.")
     validate_profiles(ROOT, build)
+
+    if args.command in ("withdraw", "restore", "recover"):
+        result = inspect(args.backup, (args.subscriber, args.subscription), args.profile,
+                         LiveObserver(ROOT), args.command,
+                         prepare=getattr(args, "prepare", False) and not args.dry_run)
+        emit(result)
+        return 2 if result["blockers"] else 0
 
     if args.command == "baseline":
         report = baseline()

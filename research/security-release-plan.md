@@ -51,3 +51,8 @@ Release gate: secure profile must pass its full acceptance suite independently. 
   user jobs, 76.93% CPU idle, 7557M physical memory used and pressure level 1.
   This was a working machine, not a controlled idle or stock benchmark.
   The booted snapshot reported a broken seal. No policy changes performed.
+- Transaction preparation, exclusive journal, full native comparison, dependency
+  projection, paired withdrawal/restore state machine and restart reconciliation
+  implemented. Submission and receipt handling tested with fixtures only. No
+  live transport. Blocked by absent targets, unverified completion semantics,
+  independent recovery and daemon acceptance evidence. Never automatically replay.
