@@ -112,3 +112,8 @@ attestation and a physical Full Security boot remain open.
   atomic state bound. Added regression coverage for both limits. Both profiles
   again checked 16 native contracts, 54 subscriptions and 21 usage collections.
   Neither preflight authorized execution.
+- Added `compatibility --before` to compare boot session hints, platform,
+  profile and Secure requirements across an independently approved reboot
+  or update. Unknown builds stay diagnostics-only. Two in-memory samples
+  agreed on the current boot and security state. Physical reboot, a sealed
+  system, positive AMFI evidence and normal update testing remain open.

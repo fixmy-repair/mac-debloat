@@ -1,8 +1,10 @@
 """Conservative, unprivileged observations. No command changes security policy."""
+import hashlib
 import json
 import plistlib
 import re
 import subprocess
+import uuid
 
 
 def observe(*args, plist=False):
@@ -79,6 +81,19 @@ def boot_policy(text):
 
 def read_boot_policy():
     return boot_policy(observe("/usr/sbin/system_profiler", "SPiBridgeDataType", "-json"))
+
+
+def boot_session_digest():
+    """A comparison hint only. Never publish the raw session identifier."""
+    value = observe("/usr/sbin/sysctl", "-n", "kern.bootsessionuuid")
+    if isinstance(value, str):
+        try:
+            session = uuid.UUID(value)
+            if session.int and str(session) == value.lower():
+                return hashlib.sha256(session.bytes).hexdigest()
+        except ValueError:
+            pass
+    return None
 
 
 def security_status():

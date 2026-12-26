@@ -10,9 +10,18 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from inventory.baseline import compare_samples
+from core.profiles import compare_compatibility
+from inventory.security import boot_session_digest
 from subscriptions import verified
 from test_verified import DATA, CONFIG, EXPORT
 from test_profiles import NORMAL, ROOT
+
+
+def prior_report(**changes):
+    sample = dict(reportType="compatibility", schemaVersion=1, executionAuthorized=False,
+                  releaseValidated=False, security=NORMAL, profile="secure", build="26B118",
+                  architecture="arm64", bootSessionSHA256="a" * 64)
+    return dict(sample, **changes)
 
 
 class CommandTests(unittest.TestCase):
@@ -45,6 +54,43 @@ class CommandTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Unreviewed"):
             self.invoke("preflight", build="26B119", preflight=probe)
         probe.assert_not_called()
+
+    def test_compatibility_comparison_after_unreviewed_update(self):
+        preflight, baseline, validate = Mock(), Mock(), Mock()
+        code, report = self.invoke("compatibility", "--before", "/private/earlier", "--dry-run",
+                                   build="26B119", preflight=preflight, baseline=baseline,
+                                   validate_profiles=validate, boot_session_digest=lambda: "b" * 64,
+                                   read_private=Mock(return_value=prior_report()))
+        self.assertEqual(code, 2)
+        self.assertIn("unreviewed-build-or-architecture", report["blockers"])
+        self.assertTrue(report["comparison"]["bootSessionChanged"])
+        self.assertTrue(report["comparison"]["buildChanged"])
+        self.assertNotIn("bootSessionSHA256", report)
+        self.assertFalse(report["executionAuthorized"])
+        for probe in (preflight, baseline, validate):
+            probe.assert_not_called()
+
+    def test_same_or_unknown_session_cannot_confirm_reboot(self):
+        for digest, expected in (("a" * 64, False), (None, None)):
+            code, report = self.invoke("compatibility", "--before", "/private/earlier",
+                                       boot_session_digest=lambda: digest,
+                                       read_private=Mock(return_value=prior_report()))
+            self.assertEqual(code, 2)
+            self.assertIn("new-boot-session-unconfirmed", report["blockers"])
+            self.assertIs(report["comparison"]["bootSessionChanged"], expected)
+            self.assertNotIn("bootSessionSHA256", report)
+
+    def test_only_explicit_output_includes_session_digest(self):
+        emit = Mock(side_effect=lambda report, path: print(json.dumps(report)))
+        digest = Mock(return_value="a" * 64)
+        _, report = self.invoke("compatibility", boot_session_digest=digest)
+        digest.assert_not_called()
+        self.assertNotIn("bootSessionSHA256", report)
+        _, report = self.invoke("compatibility", "--output", "report", boot_session_digest=digest, emit=emit)
+        self.assertEqual(report["bootSessionSHA256"], "a" * 64)
+        with self.assertRaises(SystemExit):
+            self.invoke("compatibility", "--dry-run", "--output", "report", emit=emit)
+        emit.assert_called_once()
 
     def test_no_implicit_execution_switches(self):
         for args in (("plan", "--profile", "auto"), ("cachedelete", "--apply"),
@@ -98,6 +144,34 @@ class CommandTests(unittest.TestCase):
 
 
 class UpdateTests(unittest.TestCase):
+    def test_session_digest_redacts_uuid_and_rejects_invalid_observations(self):
+        raw = "12345678-1234-1234-1234-123456789ABC"
+        with patch("inventory.security.observe", return_value=raw):
+            digest = boot_session_digest()
+            self.assertRegex(digest, "^[0-9a-f]{64}$")
+        with patch("inventory.security.observe", return_value=raw.lower()):
+            self.assertEqual(boot_session_digest(), digest)
+        for value in (None, raw + "\nextra", "invalid", "00000000-0000-0000-0000-000000000000"):
+            with patch("inventory.security.observe", return_value=value):
+                self.assertIsNone(boot_session_digest())
+
+    def test_security_comparison_always_recomputes_secure_requirements(self):
+        before = prior_report(security=dict(NORMAL, sip="disabled", seal="broken"),
+                              profile="advanced", blockers=[])
+        after = prior_report(security=dict(NORMAL, seal="broken", amfi="unknown"), bootSessionSHA256="b" * 64)
+        result = compare_compatibility(before, after)
+        self.assertEqual(result["newSecureBlockers"], ["amfi"])
+        self.assertEqual(result["clearedSecureBlockers"], ["sip"])
+        self.assertEqual(result["currentSecureBlockers"], ["amfi", "seal"])
+        self.assertTrue(result["profileChanged"])
+        self.assertFalse(result["restorationVerified"])
+        self.assertFalse(compare_compatibility(before, prior_report())["restorationVerified"])
+        for invalid in (dict(security={}), dict(security=dict(NORMAL, sip=None)), dict(schemaVersion=True),
+                        dict(reportType="baseline"), dict(bootSessionSHA256="invalid"),
+                        dict(executionAuthorized=True), dict(releaseValidated=True)):
+            with self.assertRaises(ValueError):
+                compare_compatibility(prior_report(**invalid), after)
+
     def test_update_drift_advisory_only(self):
         sample = dict(schemaVersion=1, executionAuthorized=False, build="26B118", profile="secure",
                       security=NORMAL, assetSummary=dict(errors=0, bundles=3, allocatedBytes=100),

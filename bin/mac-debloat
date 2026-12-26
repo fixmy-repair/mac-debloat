@@ -18,8 +18,8 @@ sys.path.insert(0, str(ROOT / "src"))
 from core.policy import validate_profiles
 from core.preflight import preflight
 from assets.cachedelete import estimate
-from core.profiles import PROFILES, compatibility, compatible
-from inventory.security import security_status
+from core.profiles import PROFILES, compatibility, compatible, compare_compatibility
+from inventory.security import boot_session_digest, security_status
 from inventory.baseline import baseline, compare_samples
 from subscriptions.private import read_private
 from subscriptions.verified import verify_ownership, verify_subscription
@@ -277,8 +277,8 @@ def main():
     for name in ("compatibility", "baseline", "preflight"):
         command = commands.add_parser(name, help="Inspect " + name + " without changes")
         command.add_argument("--output")
-        if name == "baseline":
-            command.add_argument("--before", type=Path, help="Compare a private prior baseline")
+        if name in ("baseline", "compatibility"):
+            command.add_argument("--before", type=Path, help=f"Compare a private prior {name} report")
     for name in ("backup", "verify-backup"):
         command = commands.add_parser(name, help="Independently reconstruct one UAF subscription")
         command.add_argument("subscriber")
@@ -317,6 +317,18 @@ def main():
     architecture = platform.machine()
     if args.command == "compatibility":
         report = compatibility(build, architecture, args.profile, security_status())
+        report.update(schemaVersion=1, reportType="compatibility")
+        if args.before or args.output:
+            report["bootSessionSHA256"] = boot_session_digest()
+        if args.before:
+            prior = read_private(args.before, 65536)
+            comparison = report["comparison"] = compare_compatibility(prior, report)
+            if comparison["bootSessionChanged"] is not True:
+                report["blockers"].append("new-boot-session-unconfirmed")
+        if not args.output:
+            report.pop("bootSessionSHA256", None)
+        if current_build() != build:
+            raise RuntimeError("Build changed during compatibility checks")
         if report["reviewedPlatform"]:
             validate_profiles(ROOT, build)
         emit(report, args.output)

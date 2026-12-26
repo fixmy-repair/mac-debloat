@@ -76,6 +76,8 @@ Git stashes and the recovery directory. It can compare an existing external
 copy without writing files. Security diagnostics use structured System
 Information boot policy data alongside SIP, authenticated root and the actual
 mounted snapshot. Unknown or conflicting evidence blocks validation.
+Use [compatibility comparisons](docs/releases/v0.8.0-dev.md#comparing-security-observations)
+to review security drift after an independently approved reboot or update.
 Use `subscription-history` to check which reviewed targets reconstruct from
 historical databases. It never exports a backup or submits a restoration.
 

@@ -1,4 +1,6 @@
 """Operation availability and release gates. Selection never conveys authority."""
+import re
+
 from subscriptions.backup import BUILD
 
 PROFILES = ("secure", "advanced")
@@ -73,3 +75,36 @@ def compatibility(build, architecture, profile, status):
     return {"build": build, "architecture": architecture, "profile": profile,
             "security": status, "reviewedPlatform": reviewed, "blockers": blockers,
             "operations": operations, "executionAuthorized": False, "releaseValidated": False}
+
+
+def compare_compatibility(previous, current):
+    """Untrusted drift hints. Recompute Secure requirements even for Advanced reports."""
+    fields = set(SECURE) | {"fileVault"}
+    for sample in (previous, current):
+        if (not isinstance(sample, dict) or sample.get("reportType") != "compatibility"
+                or type(sample.get("schemaVersion")) is not int or sample["schemaVersion"] != 1
+                or sample.get("executionAuthorized") is not False or sample.get("releaseValidated") is not False
+                or sample.get("profile") not in PROFILES
+                or any(not isinstance(sample.get(key), str) or not sample[key]
+                       for key in ("architecture", "build"))
+                or not isinstance(sample.get("security"), dict) or set(sample["security"]) != fields
+                or any(not isinstance(v, str) or not v for v in sample["security"].values())):
+            raise ValueError("Incomplete compatibility evidence")
+        session = sample.get("bootSessionSHA256")
+        if session is not None and (not isinstance(session, str) or not re.fullmatch("[0-9a-f]{64}", session)):
+            raise ValueError("Invalid boot session evidence")
+
+    before, after = previous["security"], current["security"]
+    old = set(security_blockers(before, "secure"))
+    new = set(security_blockers(after, "secure"))
+    first, last = previous.get("bootSessionSHA256"), current.get("bootSessionSHA256")
+    return {
+        "advisoryOnly": True, "revalidationRequired": True, "restorationVerified": False,
+        "bootSessionChanged": first != last if first and last else None,
+        "buildChanged": previous["build"] != current["build"],
+        "architectureChanged": previous["architecture"] != current["architecture"],
+        "profileChanged": previous["profile"] != current["profile"],
+        "securityChanged": sorted(key for key in fields if before[key] != after[key]),
+        "newSecureBlockers": sorted(new - old), "clearedSecureBlockers": sorted(old - new),
+        "currentSecureBlockers": sorted(new),
+    }
