@@ -13,6 +13,8 @@
 - Rehearse Phase 1 backups, validate archive media and Git dependencies,
   compare isolated checkout restores and distinguish Time Machine transfer
   progress from completed-backup evidence.
+- Separate file content matches from restricted flag loss, write permission
+  gains and timestamp drift. Reject incomplete Phase 1 comparison records.
 
 ## 0.6.1-dev
 

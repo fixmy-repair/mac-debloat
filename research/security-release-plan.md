@@ -171,10 +171,70 @@ temporary workspace after comparison.
 | Git metadata | 265 active and 750 legacy Git objects changed from 0444 to 0644. Reapplying the snapshot modes only to disposable copies restored the modes. Modification times still differed from the live sources. |
 | Recovery metadata | 16,946 owner, 16,934 group, 16,770 restricted-flag, 752 mode and 2,534 modification-time differences. ACLs and extended attributes matched across the readable entries. No protected flags or owners were changed on the Mac. |
 
-**Recovery remains blocked.** The two unreadable directories need a trusted,
-authorized comparison and restore test. The unencrypted Time Machine volume
+At this stage the two unreadable directories still needed an authorized
+comparison and restore test. The unencrypted Time Machine volume
 cannot satisfy the separate encrypted archive requirement. Retest ownership,
 flags and timestamps before relying on a metadata-preserving restore. The
 internal APFS container has a Recovery volume. Its presence does not prove
 that Recovery boots. The broken seal, permissive boot policy and unknown AMFI
 state remain unresolved. No system security settings changed.
+
+### Restricted directory restore rehearsal on 26B118
+
+At `dcc1511`, a separately authorized administrator check covered both
+restricted directories using a later read-only Time Machine snapshot.
+Both passed `tmutil verifychecksums`. Restored each to a fresh disposable
+encrypted APFS image with ownership enabled and execution disabled. Rechecked
+the source and the isolated copies with the image mounted read-only. No
+repository code ran as root. The test image and snapshot view were released.
+
+| Source compared with restore | First tree | Second tree |
+| --- | ---: | ---: |
+| Regular files matching by SHA-256, also matched in snapshot | 762 of 762 | 6 of 6 |
+| Entries including directories | 780 | 10 |
+| Lost restricted flags | 778 | 8 |
+| Entries gaining an extended attribute | 1 | 1 |
+| Changed modification times | 16 | 4 |
+| Largest absolute time difference | 59 ns | 45 ns |
+
+Types, structure, ownership, modes and restored ACL digests matched the
+source. Restricted flags survived in the snapshot but were lost on restore.
+The timestamp differences were already present in the snapshot. The extra
+attributes have not been identified. No changes were made to the originals
+or to system security. The ordinary account still reports two permission
+errors. Keep those errors visible. These results cover different snapshots
+and cannot establish one complete restore.
+
+Phase 1 comparisons now report content matches, lost restricted flags,
+write permission gains and maximum timestamp drift independently. Missing
+evidence, unreadable entries and metadata differences still block a match.
+
+### Clean source and release checks
+
+All four hosted runs passed at `dcc1511` on macOS 26 Apple silicon
+(automatic and manual), macOS 15 Apple silicon and macOS 15 Intel. Each ran
+198 Python tests, three eligibility tests, syntax checks and native sanitizer
+fixtures. On arm64 26B118, extracted a fresh Git archive of that revision
+without Git metadata or built helpers. Help, the five native builds and
+policy validation passed. Secure by default and explicit Advanced each
+checked 16 contracts, 54 subscriptions and 21 usage collections. Compatibility
+and preflight returned exit 2 in both profiles with execution disabled.
+The dry runs left all built and tracked files unchanged.
+
+**Recovery and release remain blocked.** Next steps in order of dependency
+
+1. Preserve the existing Time Machine copy. Verify a separate encrypted
+   archive and independent unlock. Confirm coverage of personal data and
+   other work. Two volumes on one SSD share a failure risk.
+2. Repeat the entire isolated restore from a single consistent backup.
+   Compare metadata at source, backup and restore before any repairs. Account
+   for the extra attributes and absent historical locker. Require exact
+   evidence for owners, ACLs, flags, modes, link relationships and times.
+3. Independently verify a bootable recovery route. Secure still needs a
+   sealed installation, Full Security, positive AMFI evidence, essential
+   function tests, reboot and a normal update. No changes are authorized here.
+4. Keep daemon operations and purges unavailable pending isolated validation
+   of an eligible target, live restoration, interruption handling, scope and
+   regeneration. Reconstructed archives establish no daemon acceptance.
+5. Confirm licensing and distribution terms before publishing. Keep PR #4
+   in draft until the remaining support and recovery claims are reviewed.

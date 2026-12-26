@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from recovery import phase1 as p
-from recovery.backup_tree import differences, scan_tree
+from recovery.backup_tree import SF_RESTRICTED, differences, scan_tree
 from test_verified import OWNER
 
 EXTERNAL = {"AllDisks": ["disk8", "disk8s2"]}
@@ -171,6 +171,74 @@ class TreeTests(unittest.TestCase):
     def scan(self):
         return scan_tree(self.tree, deep=True)
 
+    def test_matching_bytes_do_not_clear_restore_metadata_drift(self):
+        before, after = self.scan(), self.scan()
+        name = Path(self.file.name)
+        # Model the physical restore in memory only.
+        before["entries"][name]["flags"] |= SF_RESTRICTED
+        after["entries"][name]["flags"] &= ~SF_RESTRICTED
+        before["entries"][name]["mode"] &= ~0o222
+        after["entries"][name]["mode"] |= 0o200
+        after["entries"][name]["attributes"]["private-attribute"] = {"size": 2, "sha256": "a" * 64}
+        result = differences(before, after)
+        self.assertTrue(result["complete"])
+        self.assertFalse(result["match"])
+        self.assertEqual(result["matchedFileContents"], 1)
+        self.assertEqual(result["restrictedFlagsLost"], 1)
+        self.assertEqual(result["filesGainingWritePermission"], 1)
+        self.assertEqual(result["differences"], {"flags": 1, "mode": 1, "attributes": 1})
+        self.assertNotIn("private-", json.dumps(result))
+        self.assertNotIn("a" * 64, json.dumps(result))
+        reverse = differences(after, before)
+        self.assertFalse(reverse["match"])
+        self.assertEqual(reverse["restrictedFlagsLost"], 0)
+        self.assertEqual(reverse["filesGainingWritePermission"], 0)
+
+    def test_timestamp_drift_is_never_rounded_away(self):
+        before, after = self.scan(), self.scan()
+        after["entries"][Path(".")]["mtime"] += 1
+        after["entries"][Path(self.file.name)]["mtime"] -= 59
+        result = differences(before, after)
+        self.assertFalse(result["match"])
+        self.assertEqual(result["differences"], {"mtime": 2})
+        self.assertEqual(result["maxMtimeDeltaNs"], 59)
+
+    def test_identically_incomplete_evidence_cannot_match(self):
+        for key in ("mode", "uid", "gid", "flags", "mtime", "acl", "attributes",
+                    "size", "content", "linkCount", "firstLink"):
+            tree = self.scan()
+            del tree["entries"][Path(self.file.name)][key]
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                differences(tree, tree)
+        for key, value in (("content", b""), ("flags", False), ("acl", b""),
+                           ("attributes", {"private": {}}), ("size", None), ("linkCount", 0)):
+            tree = self.scan()
+            tree["entries"][Path(self.file.name)][key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                differences(tree, tree)
+        for key in ("entries", "errors", "deep", "stamps"):
+            tree = self.scan()
+            del tree[key]
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                differences(tree, tree)
+        tree = self.scan()
+        del tree["entries"][Path(self.file.name)]
+        with self.assertRaises(ValueError):
+            differences(tree, tree)
+        tree = self.scan()
+        del tree["entries"][Path(".")]
+        del tree["stamps"][Path(".")]
+        with self.assertRaises(ValueError):
+            differences(tree, tree)
+
+    def test_permission_denied_stays_incomplete_despite_readable_matches(self):
+        before, after = self.scan(), self.scan()
+        after["errors"]["permissionDenied"] = 2
+        result = differences(before, after)
+        self.assertEqual(result["matchedFileContents"], 1)
+        self.assertFalse(result["complete"])
+        self.assertFalse(result["match"])
+
     def test_identical_unaccounted_hard_links_are_incomplete(self):
         other = self.base / "second"
         shutil.copytree(self.tree, other)
@@ -221,10 +289,12 @@ class TreeTests(unittest.TestCase):
         changed = differences(before, self.scan())
         self.assertFalse(changed["match"])
         self.assertEqual(changed["differences"]["content"], 1)
+        self.assertEqual(changed["matchedFileContents"], 0)
         self.assertEqual(changed["differences"]["mode"], 1)
         self.file.rename(self.tree / "renamed")
         changed = differences(before, self.scan())
         self.assertEqual((changed["missing"], changed["unexpected"]), (1, 1))
+        self.assertEqual(changed["matchedFileContents"], 0)
 
     def test_acl_and_xattr(self):
         before = self.scan()

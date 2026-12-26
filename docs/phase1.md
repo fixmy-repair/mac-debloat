@@ -148,6 +148,21 @@ and cannot establish that a linked resource will be available after a restore.
 A second pass checks for observed changes. This is not an atomic snapshot.
 The report exposes aggregate differences without file names or per-file hashes.
 
+Read each comparison from the original toward the copy. The same fields
+apply to comparisons between the archive and an isolated restore.
+
+| Field | Meaning |
+| --- | --- |
+| `matchedFileContents` | Regular file paths with the same size and SHA-256 on both sides. Each hard-linked path counts separately. |
+| `restrictedFlagsLost` | Entries where the original had the Darwin restricted flag and the copy did not. |
+| `filesGainingWritePermission` | Regular files with any new owner, group or other write bit. This does not measure effective access through ACLs. |
+| `maxMtimeDeltaNs` | Largest absolute modification time difference in nanoseconds among paired entries. Even one nanosecond blocks a match. |
+
+These counts cover paired entries only. Check `missing`, `unexpected` and
+`differences` even when both scans completed. An unreadable subtree makes
+`complete` and `match` false. Missing required evidence in a scan record
+fails verification. Identical readable content cannot clear a metadata failure.
+
 Git runs only against the source repositories. Their complete copies, including
 `.git`, are compared as data. Copied UAF artifacts must match readable
 originals before independent inspection. The two restricted historical folders
@@ -204,3 +219,9 @@ Git object modes and lost ownership and restricted flags on historical data.
 Even when every readable file matches by SHA-256, keep the recovery gate
 closed for unreadable directories or metadata drift. The CLI does not infer
 that a manual restore was tested from a Time Machine timestamp.
+
+A separate administrator rehearsal verified the contents of both restricted
+directories. The restored trees still lost restricted flags and differed in
+extended attributes and timestamps. The ordinary account still cannot
+enumerate them. Keep that finding separate from the CLI report and do not
+grant the checkout elevated access.

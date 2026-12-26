@@ -3,6 +3,7 @@ import ctypes
 import errno
 import hashlib
 import os
+import re
 import stat
 from collections import Counter
 from pathlib import Path
@@ -14,6 +15,8 @@ from recovery.metadata import extended_attributes
 # Darwin fcntl.h. Open the symlink itself for its metadata, never its target.
 O_SYMLINK = 0x00200000
 O_NOFOLLOW_ANY = 0x20000000
+# Darwin sys/stat.h. The system Python stat module may omit this constant.
+SF_RESTRICTED = getattr(stat, "SF_RESTRICTED", 0x00080000)
 LIBC.acl_get_fd_np.argtypes = [ctypes.c_int, ctypes.c_int]
 LIBC.acl_get_fd_np.restype = ctypes.c_void_p
 LIBC.acl_to_text.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ssize_t)]
@@ -155,15 +158,69 @@ def scan_tree(root, *, deep, device=None):
             "deep": deep}
 
 
+def require_deep_entry(entry):
+    fields = {"mode", "uid", "gid", "flags", "mtime", "acl", "attributes"}
+    if (not isinstance(entry, dict) or not fields <= entry.keys()
+            or any(type(entry[key]) is not int for key in ("mode", "uid", "gid", "flags", "mtime"))
+            or any(entry[key] < 0 for key in ("mode", "uid", "gid", "flags"))
+            or entry["acl"] is not None and (not isinstance(entry["acl"], bytes) or len(entry["acl"]) != 32)
+            or not isinstance(entry["attributes"], dict)):
+        raise ValueError("Missing metadata evidence")
+    for name, attribute in entry["attributes"].items():
+        if (not isinstance(name, str) or not name or not isinstance(attribute, dict)
+                or type(attribute.get("size")) is not int or attribute["size"] < 0
+                or not isinstance(attribute.get("sha256"), str)
+                or not re.fullmatch("[0-9a-f]{64}", attribute["sha256"])):
+            raise ValueError("Incomplete extended attribute evidence")
+    if stat.S_ISREG(entry["mode"]):
+        fields.update(("content", "size", "linkCount", "firstLink"))
+        if (not isinstance(entry.get("content"), bytes) or len(entry["content"]) != 32
+                or type(entry.get("size")) is not int or entry["size"] < 0
+                or type(entry.get("linkCount")) is not int or entry["linkCount"] < 1
+                or not isinstance(entry.get("firstLink"), Path)):
+            raise ValueError("Incomplete file evidence")
+    elif stat.S_ISLNK(entry["mode"]):
+        fields.add("target")
+        if not isinstance(entry.get("target"), str) or not entry["target"]:
+            raise ValueError("Missing link evidence")
+    elif not stat.S_ISDIR(entry["mode"]):
+        raise ValueError("Unexpected entry type")
+    if entry.keys() != fields:
+        raise ValueError("Unexpected evidence fields")
+
+
 def differences(source, copy):
-    if not source["deep"] or not copy["deep"]:
+    if any(tree.get("deep") is not True or not isinstance(tree.get("entries"), dict)
+           or not isinstance(tree.get("errors"), dict) for tree in (source, copy)):
         raise ValueError("Deep inspection required")
+    for tree in (source, copy):
+        entries = tree["entries"]
+        if not isinstance(tree.get("stamps"), dict) or tree["stamps"].keys() != entries.keys():
+            raise ValueError("Incomplete scan identities")
+        for entry in entries.values():
+            require_deep_entry(entry)
+        if Path(".") not in entries or not stat.S_ISDIR(entries[Path(".")]["mode"]):
+            raise ValueError("Missing tree root")
     left, right = source["entries"], copy["entries"]
     changed = Counter()
+    # Content counts cover only readable pairs. They never override an error,
+    # a metadata change or an incomplete set of paths.
+    matched_files = lost_restrictions = gained_write = max_time_delta = 0
     for name in left.keys() & right.keys():
-        for key in left[name].keys() | right[name].keys():
-            if left[name].get(key) != right[name].get(key):
+        before, after = left[name], right[name]
+        for key in before.keys() | after.keys():
+            if key not in before or key not in after or before[key] != after[key]:
                 changed[key] += 1
+        if before["flags"] & SF_RESTRICTED and not after["flags"] & SF_RESTRICTED:
+            lost_restrictions += 1
+        max_time_delta = max(max_time_delta, abs(before["mtime"] - after["mtime"]))
+        if stat.S_ISREG(before["mode"]) and stat.S_ISREG(after["mode"]):
+            if (after["mode"] & ~before["mode"]) & 0o222:
+                gained_write += 1
+            if before["size"] == after["size"] and before["content"] == after["content"]:
+                matched_files += 1
     return {"missing": len(left.keys() - right.keys()), "unexpected": len(right.keys() - left.keys()),
+            "matchedFileContents": matched_files, "restrictedFlagsLost": lost_restrictions,
+            "filesGainingWritePermission": gained_write, "maxMtimeDeltaNs": max_time_delta,
             "differences": dict(changed), "complete": not source["errors"] and not copy["errors"],
             "match": not changed and left.keys() == right.keys() and not source["errors"] and not copy["errors"]}
