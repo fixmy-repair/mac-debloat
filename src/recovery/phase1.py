@@ -36,6 +36,49 @@ class DestinationError(ValueError):
     """Static diagnostic without user paths or disk identifiers."""
 
 
+def checked_uuid(value):
+    if isinstance(value, str) and re.fullmatch(
+            r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", value):
+        parsed = uuid.UUID(value)
+        if parsed.int:
+            return parsed
+    raise ValueError("Missing or invalid identifier")
+
+
+def archive_volume(info, topology):
+    """Correlate diskutil info with APFS topology before trusting a mounted archive."""
+    try:
+        device = info["DeviceIdentifier"]
+        volume_id = checked_uuid(info["VolumeUUID"])
+        containers = topology["Containers"]
+        if (not re.fullmatch(r"disk[0-9]+s[0-9]+", device) or info["APFSSnapshot"] is not False
+                or not isinstance(containers, list)):
+            raise ValueError
+        matches = []
+        for container in containers:
+            if not isinstance(container["Volumes"], list):
+                raise ValueError
+            for volume in container["Volumes"]:
+                if (volume["DeviceIdentifier"] == device
+                        or checked_uuid(volume["APFSVolumeUUID"]) == volume_id):
+                    matches.append((container, volume))
+        (container, volume), = matches
+        stores = sorted(item["DeviceIdentifier"] for item in container["PhysicalStores"])
+        if (container["ContainerReference"] != info["APFSContainerReference"]
+                or not re.fullmatch(r"disk[0-9]+", container["ContainerReference"])
+                or not stores or len(stores) != len(set(stores))
+                or stores != sorted(item["APFSPhysicalStore"] for item in info["APFSPhysicalStores"])
+                or volume["DeviceIdentifier"] != device
+                or checked_uuid(volume["APFSVolumeUUID"]) != volume_id
+                or volume["Roles"] != [] or volume["Locked"] is not False
+                or volume["CryptoMigrationOn"] is not False
+                or volume["Encryption"] is not True or volume["FileVault"] is not True):
+            raise ValueError
+        return checked_uuid(container["APFSContainerUUID"]), volume_id, tuple(stores)
+    except (KeyError, TypeError, ValueError):
+        raise DestinationError("Expected a unique, encrypted APFS data volume without a special role") from None
+
+
 def destination_info(path, sources, verify):
     if (not path.is_absolute() or len(path.parts) < 4 or path.parts[1] != "Volumes"
             or path.parent.resolve(strict=True) != path.parent or path.name == ".."):
@@ -52,6 +95,7 @@ def destination_info(path, sources, verify):
     disks = observe(DISKUTIL, "list", "-plist", "external", "physical", plist=True)
     if not media_evidence(info, disks) or info.get("MountPoint") != str(mount):
         raise DestinationError("External physical APFS storage, encryption or ownership unconfirmed")
+    identity = archive_volume(info, observe(DISKUTIL, "apfs", "list", "-plist", plist=True))
     if verify:
         fd, _ = open_parent(path / "checkout")
         try:
@@ -63,7 +107,7 @@ def destination_info(path, sources, verify):
           or not os.access(path.parent, os.W_OK | os.X_OK)):
         raise DestinationError("Use a new destination on a writable volume")
     space = os.statvfs(mount)
-    return device, space.f_bavail * space.f_frsize
+    return device, identity, space.f_bavail * space.f_frsize
 
 
 def git_check(path):
@@ -115,13 +159,19 @@ def recovery_checks(root, directory, entries):
 def time_machine(sources):
     config = observe("/usr/bin/tmutil", "destinationinfo", "-X", plist=True)
     destinations = config.get("Destinations") if isinstance(config, dict) else None
-    configured = ("none" if config == {} or destinations == [] else
-                  "configured" if isinstance(destinations, list) and destinations else "unknown")
+    configured = "none" if config == {} or destinations == [] else "unknown"
+    if isinstance(destinations, list) and destinations:
+        try:
+            if len({checked_uuid(item["ID"]) for item in destinations}) == len(destinations):
+                configured = "configured"
+        except (TypeError, KeyError, ValueError):
+            pass
     included = {}
     for label, source in sources.items():
         answer = observe("/usr/bin/tmutil", "isexcluded", str(source))
-        included[label] = ("included" if answer and answer.startswith("[Included]") else
-                           "excluded" if answer and answer.startswith("[Excluded]") else "unknown")
+        match = re.fullmatch(r"\[(Included|Excluded)\][ \t]+" + re.escape(str(source)),
+                             answer or "")
+        included[label] = match.group(1).lower() if match else "unknown"
     return {"destination": configured, "sourceSelection": included, "restoreTested": False}
 
 
@@ -148,7 +198,7 @@ def phase1(root, recovery, *, destination=None, deep=False, verify=False):
         blockers.append("external-destination-needed")
     else:
         try:
-            device, available = destination_info(destination, sources.values(), verify)
+            device, identity, available = destination_info(destination, sources.values(), verify)
             report["destination"].update(externalEncryptedAPFS=True, availableBytes=available)
         except errors as exc:
             report["destination"]["reason"] = (str(exc) if isinstance(exc, DestinationError)
@@ -177,8 +227,6 @@ def phase1(root, recovery, *, destination=None, deep=False, verify=False):
     report["sourceScanComplete"] = (len(inventories) == len(sources)
                                     and not any(t["errors"] for t in inventories.values()))
     report["observedLogicalBytes"] = sum(t["summary"]["logicalBytes"] for t in inventories.values())
-    if device is not None and not verify and available < report["observedLogicalBytes"]:
-        blockers.append("insufficient-available-space")
     if verify and device is not None:
         copies = {}
         for label, original in inventories.items():
@@ -214,12 +262,16 @@ def phase1(root, recovery, *, destination=None, deep=False, verify=False):
                         blockers.append(f"{label}-{role}-changed-during-verification")
                 except errors:
                     blockers.append(f"{label}-{role}-recheck-failed")
+    if device is not None:
         try:
-            if destination_info(destination, sources.values(), True)[0] != device:
+            final_device, final_identity, remaining = destination_info(destination, sources.values(), verify)
+            if (final_device, final_identity) != (device, identity):
                 blockers.append("destination-changed")
+            elif not verify and min(available, remaining) < report["observedLogicalBytes"]:
+                blockers.append("insufficient-available-space")
         except errors:
             blockers.append("destination-recheck-failed")
-        report["archiveComparisonPassed"] = not blockers
+        report["archiveComparisonPassed"] = verify and not blockers
     if report["timeMachine"]["destination"] != "configured":
         blockers.append("time-machine-destination-unconfirmed")
     if set(report["timeMachine"]["sourceSelection"].values()) != {"included"}:

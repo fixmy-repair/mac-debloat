@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from recovery import phase1 as p
@@ -15,6 +16,13 @@ from test_verified import OWNER
 EXTERNAL = {"AllDisks": ["disk8", "disk8s2"]}
 MEDIA = {"Internal": False, "FilesystemType": "apfs", "FileVault": True,
          "GlobalPermissionsEnabled": True, "APFSPhysicalStores": [{"APFSPhysicalStore": "disk8s2"}]}
+INFO = dict(MEDIA, VolumeUUID=OWNER, APFSSnapshot=False, DeviceIdentifier="disk9s1",
+            APFSContainerReference="disk9", MountPoint="/Volumes/Archive", WritableVolume=True)
+VOLUME = dict(APFSVolumeUUID=OWNER.upper(), DeviceIdentifier="disk9s1", CryptoMigrationOn=False,
+              FileVault=True, Encryption=True, Locked=False, Roles=[])
+CONTAINER = dict(ContainerReference="disk9", APFSContainerUUID="01234567-89ab-cdef-0123-456789abcdef",
+                 PhysicalStores=[{"DeviceIdentifier": "disk8s2"}], Volumes=[VOLUME])
+TOPOLOGY = {"Containers": [CONTAINER]}
 
 
 class MediaTests(unittest.TestCase):
@@ -33,6 +41,58 @@ class MediaTests(unittest.TestCase):
         for path in ("archive", "/", "/Volumes", "/Volumes/SSD", "/private/tmp/backup"):
             with self.assertRaises(ValueError):
                 p.destination_info(Path(path), [], False)
+
+    def test_require_unique_stable_roleless_apfs_volume(self):
+        identity = p.archive_volume(INFO, TOPOLOGY)
+        self.assertEqual(identity[1], p.uuid.UUID(OWNER))
+        for key in VOLUME:
+            with self.assertRaises(p.DestinationError):
+                p.archive_volume(INFO, {"Containers": [dict(CONTAINER, Volumes=[dict(VOLUME, **{key: None})])]})
+        for change in (dict(Roles=["Backup"]), dict(Roles=["Data"]), dict(Encryption=1),
+                       dict(Locked=True), dict(CryptoMigrationOn=True), dict(FileVault=False),
+                       dict(APFSVolumeUUID=CONTAINER["APFSContainerUUID"]), dict(DeviceIdentifier="disk9s2")):
+            with self.assertRaises(p.DestinationError):
+                p.archive_volume(INFO, {"Containers": [dict(CONTAINER, Volumes=[dict(VOLUME, **change)])]})
+        for other in (None, {}, {"Containers": [CONTAINER, CONTAINER]},
+                      {"Containers": [dict(CONTAINER, PhysicalStores=[{"DeviceIdentifier": "disk0s1"}])]},
+                      {"Containers": [dict(CONTAINER, ContainerReference="disk0")]}):
+            with self.assertRaises(p.DestinationError):
+                p.archive_volume(INFO, other)
+        with self.assertRaises(p.DestinationError):
+            p.archive_volume(dict(INFO, APFSSnapshot=True), TOPOLOGY)
+
+    def test_destination_plan_checks_volume_and_parent_without_creating_leaf(self):
+        leaf = Path(INFO["MountPoint"]) / "Phase1"
+        def device(path, **kwargs):
+            return SimpleNamespace(st_dev=23 if path == leaf.parent else 1)
+
+        with patch.object(Path, "is_mount", return_value=True), patch.object(Path, "is_symlink", return_value=False), \
+                patch.object(Path, "resolve", lambda path, **kwargs: path), patch.object(Path, "stat", device), \
+                patch.object(os.path, "lexists", return_value=False), patch.object(os, "access", return_value=True), \
+                patch.object(os, "statvfs", return_value=SimpleNamespace(f_bavail=20, f_frsize=100)), \
+                patch.object(p, "observe", side_effect=[INFO, EXTERNAL, TOPOLOGY]) as observe:
+            self.assertEqual(p.destination_info(leaf, [Path("/source")], False),
+                             (23, p.archive_volume(INFO, TOPOLOGY), 2000))
+            observe.assert_called_with(p.DISKUTIL, "apfs", "list", "-plist", plist=True)
+
+    def test_time_machine_requires_valid_ids_and_exact_path(self):
+        sources = {"checkout": Path("/example with [brackets]")}
+        answer = "[Included]  /example with [brackets]"
+        destination = {"ID": OWNER}
+        def inspect(destinations, selection):
+            with patch.object(p, "observe", side_effect=[{"Destinations": destinations}, selection]):
+                return p.time_machine(sources)
+
+        report = inspect([destination], answer)
+        self.assertEqual(report["destination"], "configured")
+        self.assertEqual(report["sourceSelection"]["checkout"], "included")
+        self.assertNotIn(OWNER, json.dumps(report))
+        for items in ([None], [{}], [{"ID": "other"}], [destination, destination]):
+            self.assertEqual(inspect(items, answer)["destination"], "unknown")
+        for selection in (None, "[Included]", answer + "/nested", answer + "\n[Excluded] /other"):
+            self.assertEqual(inspect([], selection)["sourceSelection"]["checkout"], "unknown")
+        self.assertEqual(inspect([], answer.replace("Included", "Excluded"))["sourceSelection"]["checkout"],
+                         "excluded")
 
     def test_time_machine_unknown_is_not_verified(self):
         with patch.object(p, "observe", return_value=None):
@@ -145,12 +205,17 @@ class TreeTests(unittest.TestCase):
         with patch.object(p, "time_machine", return_value=tm), patch.object(p, "git_check", return_value={}), \
                 patch.object(p, "security_status", return_value={}), \
                 patch.object(p, "recovery_checks", return_value=evidence), \
-                patch.object(p, "destination_info", return_value=(archive.stat().st_dev, 1000000)):
+                patch.object(p, "destination_info", return_value=(archive.stat().st_dev, "original", 1000000)) as info:
             result = p.phase1(*sources, verify=True, destination=archive)
             self.assertTrue(result["archiveComparisonPassed"], result)
             self.assertFalse(result["readyForSecurityChanges"])
             self.assertFalse(result["executionAuthorized"])
             self.assertNotIn("private-name", json.dumps(result))
+            info.side_effect = [(archive.stat().st_dev, label, 1000000) for label in ("original", "changed")]
+            result = p.phase1(*sources, verify=True, destination=archive)
+            self.assertFalse(result["archiveComparisonPassed"])
+            self.assertIn("destination-changed", result["blockers"])
+            info.side_effect = None
             (archive / "checkout/private-name").write_bytes(b"modified")
             result = p.phase1(*sources, verify=True, destination=archive)
             self.assertFalse(result["archiveComparisonPassed"])
@@ -193,7 +258,7 @@ class TreeTests(unittest.TestCase):
         with patch.object(p, "time_machine", return_value=tm), patch.object(p, "git_check", return_value={}), \
                 patch.object(p, "security_status", return_value={}), patch.object(p, "scan_tree", side_effect=partial), \
                 patch.object(p, "recovery_checks", side_effect=during_copy), \
-                patch.object(p, "destination_info", return_value=(archive.stat().st_dev, 1000000)):
+                patch.object(p, "destination_info", return_value=(archive.stat().st_dev, "original", 1000000)):
             result = p.phase1(self.tree, recovery, verify=True, destination=archive)
             self.assertFalse(result["archiveComparisonPassed"])
             self.assertFalse(result["sourceScanComplete"])

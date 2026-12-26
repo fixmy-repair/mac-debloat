@@ -102,3 +102,8 @@ attestation and a physical Full Security boot remain open.
   matching observations. All eight reviewed pairs were covered, none present
   live, expired or conflicting at inspection. Source builds and daemon
   acceptance remain unverified. No backup envelopes were created.
+- Added Phase 1 APFS topology checks and a destination identity recheck in
+  both modes. Fixtures reject backup roles, incomplete encryption, conflicting
+  IDs, volume replacement and ambiguous Time Machine selection. Confirm the
+  actual external volume and configured Time Machine response formats when
+  hardware is available. No external media was required for the fixtures.

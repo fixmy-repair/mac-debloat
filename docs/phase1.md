@@ -79,10 +79,18 @@ Replace the example volume and directory names.
 ```
 
 The command checks mount identity, external physical backing, APFS encryption
-evidence, ownership handling, writability and available space. It rejects
-internal paths, aliases through symlinks and existing destinations in plan mode.
+evidence, ownership handling, writability and available space. Both planning
+and verification cross-check the volume, container and physical stores with
+APFS before and after the scan. Use an ordinary APFS volume with no special
+role. Backup and system roles, mounted snapshots, locked volumes and ongoing
+encryption changes are rejected. Identifiers stay out of the report.
+It also rejects internal paths, symlinks and existing destinations in plan mode.
 If macOS cannot confirm these properties, leave the gate closed. The SSD path
 has only been exercised with fixtures pending hardware validation.
+
+The Time Machine check expects unique destination IDs and an exact response
+for each source path. Unrecognized output remains unknown. Confirm the actual
+Time Machine volume, backup dates and restore results separately.
 
 ## Verify an independently created copy
 
