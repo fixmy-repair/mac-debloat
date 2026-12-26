@@ -3,7 +3,9 @@ from subscriptions.backup import BUILD
 
 PROFILES = ("secure", "advanced")
 SECURE = {"sip": "enabled", "authenticatedRoot": "enabled", "bootedSnapshot": "present",
-          "seal": "sealed", "gatekeeper": "enabled", "amfi": "enabled", "bootSecurity": "full"}
+          "seal": "sealed", "gatekeeper": "enabled", "amfi": "enabled", "bootSecurity": "full",
+          "policySIP": "enabled", "policySSV": "enabled", "kernelCTRR": "enabled",
+          "bootArgumentFiltering": "enabled", "allowAllKernelExtensions": "disabled"}
 
 # Each row documents the boundary before a handler can be considered for review.
 CATALOG = {
@@ -37,7 +39,13 @@ def security_blockers(status, profile):
                  "seal": ("sealed", "broken"), "bootedSnapshot": ("present", "absent"),
                  "amfi": ("enabled", "disabled"), "gatekeeper": ("enabled", "disabled"),
                  "bootSecurity": ("full", "reduced", "permissive")}
+        for key in ("policySIP", "policySSV", "kernelCTRR", "bootArgumentFiltering",
+                    "allowAllKernelExtensions"):
+            known[key] = ("enabled", "disabled")
         blockers = [key for key, values in known.items() if status.get(key) not in values]
+        if (status.get("policySIP") != status.get("sip")
+                or status.get("policySSV") != status.get("authenticatedRoot")):
+            blockers.append("conflicting-boot-policy")
     if status.get("fileVault") not in ("enabled", "disabled"):
         blockers.append("fileVault")
     return blockers

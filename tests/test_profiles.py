@@ -60,3 +60,29 @@ class SecurityTests(unittest.TestCase):
             report = compatibility("26B118", "arm64", profile, NORMAL)
             self.assertFalse(report["releaseValidated"])
             self.assertFalse(report["executionAuthorized"])
+
+
+class BootPolicyTests(unittest.TestCase):
+    def test_structured_policy_redacts_private_fields(self):
+        import json
+        from inventory.security import boot_policy
+        for label, expected in (("Full Security", "full"), ("Reduced Security", "reduced"),
+                                ("Permissive Security", "permissive"), ("Other", "unknown")):
+            item = dict(ibridge_secure_boot=label, ibridge_sb_ctrr="Disabled",
+                        ibridge_sb_boot_args="Disabled", ibridge_sb_other_kext="Yes",
+                        ibridge_sb_sip="Disabled", ibridge_sb_ssv="Disabled", serial="secret")
+            result = boot_policy(json.dumps({"SPiBridgeDataType": [item]}))
+            self.assertEqual(result["bootSecurity"], expected)
+            self.assertEqual(result["kernelCTRR"], "disabled")
+            self.assertEqual(result["bootArgumentFiltering"], "disabled")
+            self.assertEqual(result["allowAllKernelExtensions"], "enabled")
+            self.assertNotIn("secret", str(result))
+            self.assertTrue(security_blockers(dict(NORMAL, **result), "secure"))
+            self.assertIn("conflicting-boot-policy", security_blockers(dict(NORMAL, **result), "advanced"))
+
+    def test_ambiguous_profiler(self):
+        from inventory.security import boot_policy
+        for raw in (None, "", "{", "[]", "{}", '{"SPiBridgeDataType":[{},{}]}',
+                    '{"SPiBridgeDataType":[{"ibridge_secure_boot":[] }]}',
+                    '{"SPiBridgeDataType":[{"ibridge_secure_boot":"Full Security","ibridge_secure_boot":"Reduced Security"}]}'):
+            self.assertEqual(set(boot_policy(raw).values()), {"unknown"})

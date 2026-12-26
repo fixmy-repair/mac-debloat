@@ -5,6 +5,8 @@ import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
+from inventory.security import read_boot_policy
+
 OVERRIDE = re.compile(
     r'^\s*"([^"]+)"\s*=>\s*(enabled|disabled)\s*$'
 )
@@ -100,6 +102,7 @@ def collect_system():
             "uid": uid
         },
         "security": {
+            **read_boot_policy(),
             "sip": run_command([
                 "/usr/bin/csrutil", "status"
             ]).strip(),
