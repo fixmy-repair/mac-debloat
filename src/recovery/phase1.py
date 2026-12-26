@@ -112,17 +112,34 @@ def destination_info(path, sources, verify):
 
 def git_check(path):
     """Check only the known source checkouts. Never run Git from the backup."""
-    if ((path / ".git").resolve(strict=True) != path / ".git"
-            or not (path / ".git").is_dir() or (path / ".git/objects/info/alternates").exists()):
+    gitdir = path / ".git"
+    metadata = scan_tree(gitdir, deep=False, device=path.stat().st_dev)
+    entries = metadata["entries"]
+    dependencies = {"commondir", "gitdir", "shallow", "objects/info/alternates",
+                    "objects/info/http-alternates", "info/grafts"}
+    if (metadata["errors"] or metadata["summary"]["symlinks"]
+            or any(str(name).lower() in dependencies or name.suffix.lower() == ".promisor"
+                   or (len(name.parts) > 1 and name.parts[0].lower() == "worktrees")
+                   for name in entries)):
         raise ValueError("Standalone Git repository required")
 
     def git(*args):
         return subprocess.run(
-            ["/usr/bin/git", "--no-optional-locks", "-C", str(path), *args],
+            ["/usr/bin/git", "--no-optional-locks", "-C", str(path),
+             "--git-dir", str(gitdir), "--work-tree", str(path), "-c", "core.fsmonitor=false", *args],
             env={"PATH": "/usr/bin:/bin", "GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0",
+                 "GIT_NO_REPLACE_OBJECTS": "1",
                  "GIT_ALLOW_PROTOCOL": "", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"},
             capture_output=True, check=True, timeout=60).stdout
 
+    keys = git("config", "--file", str(gitdir / "config"), "--no-includes",
+               "--name-only", "--list", "-z").lower().split(b"\0")
+    if any(key.startswith((b"include.", b"includeif.")) or key.endswith(b".promisor")
+           or key in (b"extensions.partialclone", b"extensions.worktreeconfig", b"core.worktree")
+           for key in keys):
+        raise ValueError("Git configuration requires independent review")
+    if any(line.startswith(b"160000 ") for line in git("ls-files", "--stage", "-z").split(b"\0")):
+        raise ValueError("Submodule recovery requires separate verification")
     git("fsck", "--full", "--no-dangling")
     git("rev-parse", "--verify", "HEAD^{commit}")
     return {"objectCheckPassed": True, "stashEntries": len(git("stash", "list", "--format=%H").splitlines())}
@@ -276,5 +293,7 @@ def phase1(root, recovery, *, destination=None, deep=False, verify=False):
         blockers.append("time-machine-destination-unconfirmed")
     if set(report["timeMachine"]["sourceSelection"].values()) != {"included"}:
         blockers.append("time-machine-inclusion-unconfirmed")
+    if any(tree["summary"]["symlinksRequiringReview"] for tree in inventories.values()):
+        blockers.append("symlink-targets-require-review")
     blockers.append("manual-recovery-checks-outstanding")
     return report

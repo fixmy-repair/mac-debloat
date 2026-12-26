@@ -117,3 +117,8 @@ attestation and a physical Full Security boot remain open.
   or update. Unknown builds stay diagnostics-only. Two in-memory samples
   agreed on the current boot and security state. Physical reboot, a sealed
   system, positive AMFI evidence and normal update testing remain open.
+- Strengthened Phase 1 Git and link checks. Both local object stores passed,
+  including the older checkout with one stash. The readable recovery tree
+  accounted for all 87 observed hard-link groups. One absolute symlink to a
+  system location needs independent review. Its target was not followed.
+  Both restricted directories remain unverified.

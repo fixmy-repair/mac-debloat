@@ -102,6 +102,62 @@ class MediaTests(unittest.TestCase):
         self.assertFalse(result["restoreTested"])
 
 
+class GitTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.repo = Path(temporary.name).resolve()
+        self.meta = self.repo / ".git"
+        self.git("init", "-q")
+        (self.repo / "work").write_text("tracked")
+        self.git("add", "work")
+        self.git("commit", "-qm", "one")
+
+    def git(self, *args):
+        return subprocess.check_output(
+            ["/usr/bin/git", "-C", str(self.repo), "-c", "user.name=Fixture",
+             "-c", "user.email=fixture@example.invalid", *args],
+            env={"PATH": "/usr/bin:/bin", "GIT_CONFIG_GLOBAL": "/dev/null",
+                 "GIT_CONFIG_NOSYSTEM": "1"})
+
+    def test_standalone_stash_checked_without_changes(self):
+        (self.repo / "work").write_text("uncommitted")
+        self.git("stash", "push", "-q")
+        before = scan_tree(self.repo, deep=True)
+        self.assertEqual(p.git_check(self.repo), {"objectCheckPassed": True, "stashEntries": 1})
+        self.assertEqual(before["stamps"], scan_tree(self.repo, deep=True)["stamps"])
+
+    def test_incomplete_stores_rejected_before_git(self):
+        for name in ("objects/info/alternates", "objects/pack/sample.promisor", "commondir",
+                     "worktrees/other/gitdir", "shallow"):
+            path = self.meta / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+            with self.subTest(name=name), patch.object(subprocess, "run") as run:
+                with self.assertRaises(ValueError):
+                    p.git_check(self.repo)
+                run.assert_not_called()
+            path.unlink()
+            if name.startswith("worktrees/"):
+                path.parent.rmdir()
+        (self.meta / "objects/link").symlink_to(self.repo / "work")
+        with self.assertRaises(ValueError):
+            p.git_check(self.repo)
+
+    def test_external_configuration_and_submodule(self):
+        config = self.meta / "config"
+        original = config.read_bytes()
+        for setting in (b'[include]\npath = ../other\n', b'[remote "origin"]\npromisor = true\n'):
+            config.write_bytes(original + setting)
+            with self.assertRaisesRegex(ValueError, "configuration"):
+                p.git_check(self.repo)
+        config.write_bytes(original)
+        commit = self.git("rev-parse", "HEAD").decode().strip()
+        self.git("update-index", "--add", "--cacheinfo", f"160000,{commit},sub")
+        with self.assertRaisesRegex(ValueError, "Submodule"):
+            p.git_check(self.repo)
+
+
 class TreeTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -114,6 +170,31 @@ class TreeTests(unittest.TestCase):
 
     def scan(self):
         return scan_tree(self.tree, deep=True)
+
+    def test_identical_unaccounted_hard_links_are_incomplete(self):
+        other = self.base / "second"
+        shutil.copytree(self.tree, other)
+        os.link(self.file, self.base / "outside")
+        os.link(other / self.file.name, self.base / "other-outside")
+        left, right = self.scan(), scan_tree(other, deep=True)
+        self.assertEqual(left["entries"], right["entries"])
+        self.assertEqual(left["errors"], {"incompleteHardLinkGroup": 1})
+        self.assertFalse(differences(left, right)["match"])
+        (self.base / "outside").rename(self.tree / "inside")
+        self.assertEqual(self.scan()["summary"]["hardLinkGroups"], 1)
+        self.assertFalse(self.scan()["errors"])
+
+    def test_symlink_review_never_follows_targets(self):
+        folder = self.tree / "nested"
+        folder.mkdir()
+        for name, target in (("absolute", self.file), ("relative", "../private-name"),
+                             ("escape", "../../missing"), ("return", "../../tree/private-name")):
+            (folder / name).symlink_to(target)
+        tree = self.scan()
+        self.assertEqual(tree["summary"]["symlinks"], 4)
+        self.assertEqual(tree["summary"]["symlinksRequiringReview"], 3)
+        self.assertEqual(tree["summary"]["hashedFiles"], 1)
+        self.assertFalse(tree["errors"])
 
     def test_symlink_hardlink_and_special_files(self):
         (self.tree / "link").symlink_to(self.base)

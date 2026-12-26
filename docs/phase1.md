@@ -36,6 +36,12 @@ unexpected schema or ownership mismatch blocks the check. Files ending in
 owned subscription. Missing binaries, an absent live row or a failed comparison
 leave evidence incomplete. A successful check cannot prove daemon restoration.
 
+Each source repository needs its own complete Git metadata. The rehearsal
+rejects shallow or partial stores, alternate object databases, linked worktrees,
+index submodules, configuration includes and symlinks under `.git`. Preserve
+any outside dependencies separately and investigate before relying on a copy.
+The checks do not fetch objects, change Git settings or rewrite history.
+
 The normal scan inventories entries. Deep mode reads file contents and
 metadata and can take a while. A partial scan reports only observed bytes.
 Allow space for unreadable entries, metadata and future growth. Do not infer
@@ -108,6 +114,12 @@ SHA-256 contents, ownership, modes, flags, modification times, ACLs, extended
 attributes including resource forks, link counts, hard-link relationships within
 each tree and symbolic link targets. It does not traverse symbolic links.
 Nested mounts, inaccessible items and special files block a complete match.
+A hard-link group must be fully accounted for within one tree. Matching link
+counts alone cannot rule out a file linked outside the archive. Absolute
+symlinks and relative targets that climb above the tree are counted under
+`symlinksRequiringReview`. Review those dependencies separately, even when
+the link text itself matches. The check never follows a link to its target
+and cannot establish that a linked resource will be available after a restore.
 A second pass checks for observed changes. This is not an atomic snapshot.
 The report exposes aggregate differences without file names or per-file hashes.
 

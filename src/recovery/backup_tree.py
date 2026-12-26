@@ -57,6 +57,19 @@ def file_digest(fd, size):
     return digest.digest()
 
 
+def link_needs_review(relative, target):
+    """Flag absolute and escaping targets without following any component."""
+    path = Path(target)
+    if path.is_absolute():
+        return True
+    depth = len(relative.parent.parts)
+    for part in path.parts:
+        depth += -1 if part == ".." else 1
+        if depth < 0:
+            return True
+    return False
+
+
 def scan_tree(root, *, deep, device=None):
     """Collect counts even on partial reads. Never expose paths or hashes in reports."""
     root = Path(root)
@@ -68,8 +81,8 @@ def scan_tree(root, *, deep, device=None):
     stamps = {}
     links = {}
     errors = Counter()
-    counts = dict(files=0, directories=0, symlinks=0, logicalBytes=0, allocatedBytes=0,
-                  hashedFiles=0)
+    counts = dict(files=0, directories=0, symlinks=0, symlinksRequiringReview=0,
+                  hardLinkGroups=0, logicalBytes=0, allocatedBytes=0, hashedFiles=0)
 
     def visit(parent, name, relative):
         before = os.stat(name, dir_fd=parent, follow_symlinks=False)
@@ -118,7 +131,10 @@ def scan_tree(root, *, deep, device=None):
                     counts["hashedFiles"] += 1
             else:
                 counts["symlinks"] += 1
+                if before.st_nlink != 1:
+                    raise ValueError("Unsupported hard-linked symlink")
                 entry["target"] = os.readlink(name, dir_fd=parent)
+                counts["symlinksRequiringReview"] += link_needs_review(relative, entry["target"])
             if (stamp != file_identity(os.fstat(fd))
                     or stamp != file_identity(os.stat(name, dir_fd=parent, follow_symlinks=False))):
                 raise ValueError("Entry changed")
@@ -128,6 +144,13 @@ def scan_tree(root, *, deep, device=None):
             os.close(fd)
 
     visit(None, root, Path("."))
+    # Equal st_nlink values in two trees do not prove every link was captured.
+    observed = Counter(entry["firstLink"] for entry in entries.values() if "firstLink" in entry)
+    for first, total in observed.items():
+        if first not in entries or entries[first]["linkCount"] != total:
+            errors["incompleteHardLinkGroup"] += 1
+        elif total > 1:
+            counts["hardLinkGroups"] += 1
     return {"entries": entries, "stamps": stamps, "summary": counts, "errors": dict(errors),
             "deep": deep}
 
