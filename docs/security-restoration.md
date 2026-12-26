@@ -4,6 +4,8 @@
 for a person at the Mac. The CLI cannot authorize a restart, reinstall,
 policy change or erase. Save this page and the Apple instructions on
 another device before taking the Mac offline. Keep evidence private.
+The [printable boot rehearsal checklist](recovery-rehearsal.html) covers
+the observation-only visit and return to normal startup. It works offline.
 
 ## 1. Protect the work while macOS still runs
 
@@ -23,6 +25,10 @@ another device before taking the Mac offline. Keep evidence private.
   full originals and referenced files and test a separate restored library
   on an isolated system without syncing. See
   [Apple's Photos backup guidance](https://support.apple.com/guide/photos/back-up-your-library-pht6d60d10f/mac).
+  Compare local files against the backup without fetching placeholders.
+  Review [iCloud Drive status](https://support.apple.com/en-gb/guide/mac-help/mchlc994344b/mac)
+  separately. A matching asset ID in another library, a derivative or a
+  successful database check cannot prove access to an original.
 - [ ] Confirm the archive passphrase works independently of this Mac's
   keychain. Keep an unencrypted backup physically secured. Two volumes on
   one SSD share a failure risk. Preserve another verified copy of

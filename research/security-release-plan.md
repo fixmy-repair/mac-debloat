@@ -451,3 +451,27 @@ and a fallback first. Then rehearse Recovery without changing policy.
 Review repair of the broken seal separately from restoring Full Security.
 Repeat the cross-volume test on a sealed host. No live mutation or release
 is authorized by these checks.
+
+### Backup coverage before the Recovery boot rehearsal
+
+After pushing `dd3da7f`, a new Time Machine readback matched the checkout,
+legacy repository, stash, readable recovery data and compression records.
+The two elevated-only paths and historical link remain separate checks.
+In a wider scoped scan all inspected Git file hashes and link targets
+matched. Some working files changed. Refresh and compare those files
+again once writers have stopped. Keep private paths outside this repository.
+
+The earlier encrypted supplement still matched the stored receipt and
+covered the known excluded development files. A second authorized private
+copy covered additional library packages outside the main personal folder.
+Their files and checked metadata matched in an isolated restore after a
+read-only remount. Database structure checks passed on disposable copies.
+The source and backup remained stable and the SSD archive was relocked.
+
+Local cloud folder hashes matched in the inspected scope with downloads
+suppressed. Original media availability remains unresolved. Keep cloud
+access, excluded files, linked external sources and independent storage
+as distinct checks. No app was used to import, sync or restore this data.
+Use the [offline checklist](../docs/recovery-rehearsal.html) only after
+resolving the outstanding data risks and confirming a restart with the
+operator. No Recovery startup, authentication or policy change was tested.
