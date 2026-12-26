@@ -422,3 +422,32 @@ scan read all 6,244 compression records among 9,540 accessible files.
 Two permission errors still block the complete scan. Tests cover equal
 logical data with different compression, missing evidence, short or changed
 forks and separate stream IDs. No automatic recovery authorization was added.
+
+### Recovery access before full security restoration
+
+At `8d57b28`, macOS 15 Apple silicon and Intel each passed 217 Python
+tests, three eligibility tests, syntax checks and ASan and UBSan fixtures.
+The follow-up Phase 1 checks passed 222 Python tests locally along with
+the eligibility, syntax and sanitizer checks. The reviewed development
+host remained on 26B118 with reduced protections.
+
+The console account matched an APFS volume owner on System and Data.
+Both mounts identified the same populated Recovery volume. The mapping
+remained stable across the deep scan. Recovery startup and authentication
+remain untested. Two directories still deny ordinary-user enumeration.
+Historical locker provenance and live restoration remain unresolved.
+Both profiles kept execution disabled. Private before reports confirmed
+the same boot session and no subscription or bundle set drift.
+
+A scoped Time Machine readback and isolated restore outside the checkout
+passed for sampled files after a read-only remount. Some included parent
+folders had excluded descendants. Active writes also prevented a stable
+comparison. Neither the samples nor a successful copy of the backed-up
+subset prove full personal data coverage. Keep details and paths private.
+
+Follow the [restoration checklist](../docs/security-restoration.md).
+Settle application-specific backups, local-only work, independent access
+and a fallback first. Then rehearse Recovery without changing policy.
+Review repair of the broken seal separately from restoring Full Security.
+Repeat the cross-volume test on a sealed host. No live mutation or release
+is authorized by these checks.

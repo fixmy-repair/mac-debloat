@@ -17,7 +17,8 @@ invocation and includes historical protected application plans. Neither
 profile alters macOS protections. The development Mac had reduced protections.
 Testing with full security, a sealed boot and a normal update remains open.
 
-See the [support matrix, transaction guide and validation checklist](docs/releases/v0.8.0-dev.md)
+See the [full security restoration checklist](docs/security-restoration.md),
+[support matrix, transaction guide and validation checklist](docs/releases/v0.8.0-dev.md)
 and [security release plan](research/security-release-plan.md).
 
 ## Reviewed development environment
