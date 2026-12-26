@@ -355,6 +355,16 @@ hosted runner. No test steps ran in those attempts. Local follow-up
 validation passed 211 Python tests, three eligibility tests, syntax
 checks, Apple Clang UBSan and Homebrew LLVM ASan plus UBSan fixtures.
 
+### Hosted CI availability at `493a5cc`
+
+Both macOS 15 runs passed 211 Python tests, three eligibility tests,
+syntax checks and the native ASan and UBSan fixtures. The automatic
+macOS 26 run exhausted hosted runner acquisition after 15 minutes with
+no steps started. Two manual macOS 26 runs on the preceding revision
+had the same allocation failure. Use macOS 15 Apple silicon as the
+automatic runner. Keep macOS 26 and macOS 15 Intel available manually.
+No test step, sanitizer, build gate or runtime support claim changed.
+
 ### Cross-volume restore on 26B118
 
 After pushing `493a5cc`, unlocked the encrypted SSD archive and mounted it
