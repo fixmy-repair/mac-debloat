@@ -138,3 +138,15 @@ attestation and a physical Full Security boot remain open.
   crossing a simulated submission boundary. Tests cover replacement during
   dry-run inspection, late edits, wrong receipts and recovery without replay.
   No live transport or trusted daemon receipt source is installed.
+- Physical Phase 1 update on 26B118. The first Time Machine snapshot captured
+  the branch at `e6ea8dd`, before two later commits. An incremental backup
+  captured `edc55dd`. For that snapshot, SHA-256 contents matched all 430
+  readable checkout files and 9,540 readable recovery files, including the
+  older repository, its stash reference and reflog, four historical databases
+  and one saved subscription. All four database copies also passed structural
+  and owner checks. Both source scans were stable during comparison.
+  The mounted read-only snapshot differed in ACLs, extended attributes and
+  modification times. Two restricted directories remained unreadable on
+  both sides. The backup is unencrypted. Content comparison alone cannot
+  verify metadata after restore, restricted data, daemon recovery or overall
+  recoverability. A separate private archive and isolated restores remain open.
