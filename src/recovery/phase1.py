@@ -10,6 +10,7 @@ from inventory.security import observe, security_status
 from recovery.media import DISKUTIL, DestinationError, archive_volume, media_evidence, checked_uuid
 from recovery.time_machine import backup_status
 from recovery.history import check_database, snapshot_names
+from recovery.locker_history import inspect_lockers
 from recovery.backup_tree import scan_tree, differences
 from recovery.restore_sample import compare_restored, private_container
 from subscriptions.backup import MAX_RECORD
@@ -178,6 +179,10 @@ def phase1(root, recovery, *, destination=None, deep=False, verify=False, restor
             if item["git"].get("objectCheckPassed") is not True:
                 blockers.append(label + "-git-unverified")
             if label == "recovery":
+                if deep:
+                    item["historicalLockers"] = inspect_lockers(path, tree)
+                    if item["historicalLockers"]["unresolved"]:
+                        blockers.append("historical-locker-inconsistent")
                 item["uaf"] = recovery_checks(root, path, tree["entries"])
                 checks = item["uaf"]
                 if not (checks["databases"] == checks["databaseChecksPassed"] > 0
@@ -203,6 +208,11 @@ def phase1(root, recovery, *, destination=None, deep=False, verify=False, restor
                 if not match["match"]:
                     blockers.append(label + "-copy-mismatch-or-incomplete")
                 if label == "recovery":
+                    if match["match"]:
+                        pairs = inspect_lockers(destination / label, copy)
+                        report["sources"][label]["copyHistoricalLockers"] = pairs
+                        if pairs["unresolved"] or pairs != report["sources"][label].get("historicalLockers"):
+                            blockers.append("copy-locker-evidence-mismatch")
                     # Only parse copied artifacts that matched readable originals,
                     # even when restricted sibling directories block the whole tree.
                     matched = {name for name, entry in copy["entries"].items()

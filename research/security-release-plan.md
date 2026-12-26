@@ -238,3 +238,58 @@ The dry runs left all built and tracked files unchanged.
    regeneration. Reconstructed archives establish no daemon acceptance.
 5. Confirm licensing and distribution terms before publishing. Keep PR #4
    in draft until the remaining support and recovery claims are reviewed.
+
+### Encrypted copy and isolated link restoration on 26B118
+
+Kept Time Machine intact. Added an encrypted, role-free APFS volume with a
+50 GB quota in the same container. Confirmed a locked state and a successful
+passphrase unlock. The first mount ignored owners. Verified the second mount
+with ownership enabled and execution, devices and set-ID behavior disabled.
+This was temporary. Recheck after each unlock. The original Time Machine
+volume remains unencrypted. Both copies depend on the same SSD.
+
+The first experiment copied both repositories into a disposable encrypted
+image. After a read-only remount, all 452 active and 942 legacy files matched
+with exact observed metadata using `ditto`. A separate fixture showed that
+recursive `cp` split hard links and that `ditto` changed a symlink time.
+Do not generalize the repository result to protected recovery data.
+
+With separate local administrator approval, used Apple tools in a new private
+directory on the encrypted volume. Scanned the source with physical traversal
+and no mount crossing, copied with `ditto`, then scanned both sides. The source
+manifest stayed identical. No project code ran as root.
+
+| Measurement | Outcome |
+| --- | --- |
+| Complete historical source | 19,138 entries including the two restricted directories. No paths missing or added. |
+| Regular files | 10,308 SHA-256 matches. All 87 hard-link groups retained their membership. |
+| Metadata | All owners, groups, modes, ACL digests and non-link modification times matched. |
+| Extended attributes | All digest bodies matched. Keep 5,889 raw suffix differences on compressed files visible. A resource fork fixture showed equal bytes and digest bodies with different numeric suffixes. Changing the bytes changed the digest. This observation does not authorize ignoring a raw mismatch. |
+| Symlinks in the main copy | All 133 target strings matched. All 133 modification times changed and three restricted flags were lost. |
+| Separate Apple Archive | Read back exactly 133 links with original targets, owners, groups, modes, flags and integer nanosecond times. A strict extraction into another empty private directory preserved all those fields, including the three restricted flags. No existing files were replaced. |
+
+Comparing the main copy plus the separately restored link records in memory
+left only the raw extended attribute suffix differences. Preserve both
+manifests, the link supplement and the isolated test evidence together. The
+main copy still contains the link differences. No complete combined restore
+has been performed. Test a fresh combined tree independently before relying
+on it. Keep the ordinary-user access failures and raw comparisons blocking.
+
+### Historical locker reconciliation
+
+Found a separate saved configuration under a historical snapshot whose
+filename did not encode the asset set. Its SHA-256 and the sibling locker's
+SHA-256 matched both inventories. The absolute link identifies the same
+instance as the saved configuration and downloaded locker. All three
+references, the domain, asset set, catalog, build hints and configured entry
+agree. The current system reconciles all 19 active references but uses a
+different instance and selector set for this asset. Preserve the original
+text. Do not redirect it to the active file.
+
+Deep Phase 1 now reports this historical consistency separately from
+provenance. The physical scan found one consistent pair and two inaccessible
+directories. The historical paths include writable ancestors. Matching
+contents and historical build hints cannot prove original ownership,
+compatibility or live daemon acceptance. External link review, complete
+combined recovery, independent boot verification and Secure validation
+remain open. Neither profile may use these results as execution authority.

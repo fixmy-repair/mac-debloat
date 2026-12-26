@@ -69,6 +69,24 @@ originating build or prove that the daemon would accept an archived object.
 Never promote these rows to current backup envelopes, replace the live
 database or use this check to bypass the transaction gates.
 
+### Historical locker evidence
+
+`phase1 --dry-run --deep` reports `historicalLockers` in the recovery
+source. It pairs the archived absolute link with the exact saved sibling
+file and the single configuration from that snapshot's MobileAsset folder.
+It never follows the link, searches for a replacement in the active system
+or rewrites either copy. Only a complete matching archive tree qualifies
+for an independent `copyHistoricalLockers` inspection.
+
+For the observed single-instance format, the domain, asset set, instance,
+catalog, build hints and configured entry must agree. The two data files
+must be singly linked and match the deep scan by identity and SHA-256.
+Ambiguous, missing or malformed pairs block verification. A consistent pair
+is historical evidence only. Writable ancestors, missing provenance and a
+different active instance prevent using it to authorize live recovery.
+Review `scanComplete` separately. A count of zero cannot prove absence
+from unreadable directories. The external link review remains mandatory.
+
 ## With a mounted SSD
 
 Use a dedicated encrypted APFS volume with ownership enabled for the
@@ -76,6 +94,14 @@ development archive. Keep Time Machine on its own backup volume. Two volumes
 on a single SSD still share a hardware failure risk. Use a separate physical
 copy where possible. Preserve personal data and other projects through a
 separately verified whole-Mac backup.
+
+With one drive, preserve the existing Time Machine volume. Apple describes
+using an [additional APFS volume on the same device](https://support.apple.com/en-gb/guide/mac-help/mh15139/mac)
+and [volume quota options](https://support.apple.com/en-ie/guide/disk-utility/dskua9e6a110/mac).
+An encrypted sibling does not encrypt existing Time Machine backups. After
+each unlock check ownership handling before copying. The physical test saw
+an initial mount that ignored owners. Check the actual mounted filesystem
+again even if the passphrase was accepted.
 
 For planning, supply a **new** leaf under an existing canonical parent.
 Replace the example volume and directory names.
@@ -225,3 +251,25 @@ directories. The restored trees still lost restricted flags and differed in
 extended attributes and timestamps. The ordinary account still cannot
 enumerate them. Keep that finding separate from the CLI report and do not
 grant the checkout elevated access.
+
+### Preserve the separate link archive
+
+The [encrypted copy rehearsal](../research/security-release-plan.md#encrypted-copy-and-isolated-link-restoration-on-26b118)
+used a private main tree plus a links-only Apple Archive. Keep the original
+source and copy manifests and the separate link extraction manifest with
+them. They contain private names and identifiers. Do not publish them.
+
+1. Compare the source and copy with physical traversal. Preserve the raw
+   metadata, SHA-256, link targets and hard-link group membership. Repeat
+   the source scan to catch changes. Never follow saved absolute links.
+2. Inspect the supplement as data. Require exactly the original set of
+   symbolic links, with unique relative paths, no traversal, no path below
+   another link and no extra entry types. Check targets, owner, group, mode,
+   flags and timestamps without converting decimal time to floating point.
+3. Test only in an empty, private, non-executable destination. The physical
+   trial used strict Apple Archive extraction with `-no-ignore-eperm`.
+   Require independent readback. Never overlay a link archive on a live
+   installation, a working checkout or the only copy of a backup.
+4. Keep raw mismatches visible. A successful link-only test cannot certify
+   a complete combined restore. Do not infer that another installation
+   can reproduce the result under full protections.

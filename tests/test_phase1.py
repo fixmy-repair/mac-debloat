@@ -203,6 +203,36 @@ class TreeTests(unittest.TestCase):
         self.assertEqual(result["differences"], {"mtime": 2})
         self.assertEqual(result["maxMtimeDeltaNs"], 59)
 
+    def test_matching_link_text_does_not_hide_lost_flags_or_times(self):
+        (self.tree / "alias").symlink_to("absent")
+        source, restored = self.scan(), self.scan()
+        source["entries"][Path("alias")]["flags"] |= SF_RESTRICTED
+        restored["entries"][Path("alias")]["mtime"] += 1
+        result = differences(source, restored)
+        self.assertFalse(result["match"])
+        self.assertEqual(result["differences"], {"mtime": 1, "flags": 1})
+        self.assertEqual(result["restrictedFlagsLost"], 1)
+
+    def test_isolated_apple_archive_keeps_symlink_nanoseconds(self):
+        # Only a generated, dangling fixture. Never extract user-provided archives.
+        alias = self.tree / "alias"
+        alias.symlink_to("absent")
+        stamp = 1700000000123456789
+        os.utime(alias, ns=(stamp, stamp), follow_symlinks=False)
+        before = self.scan()
+        out = self.base / "empty"
+        out.mkdir(mode=0o700)
+        raw = subprocess.check_output([
+            "/usr/bin/aa", "archive", "-d", self.tree, "-x", "-include-type", "l",
+            "-include-field", "flg,mtm,lnk,uid,gid,mod"], timeout=30)
+        subprocess.run(["/usr/bin/aa", "extract", "-d", out, "-no-ignore-eperm"],
+                       input=raw, check=True, timeout=30)
+        restored = scan_tree(out, deep=True)
+        self.assertFalse(restored["errors"])
+        self.assertEqual(set(restored["entries"]), {Path("."), Path("alias")})
+        self.assertEqual(restored["entries"][Path("alias")], before["entries"][Path("alias")])
+        self.assertEqual(before["stamps"], self.scan()["stamps"])
+
     def test_identically_incomplete_evidence_cannot_match(self):
         for key in ("mode", "uid", "gid", "flags", "mtime", "acl", "attributes",
                     "size", "content", "linkCount", "firstLink"):

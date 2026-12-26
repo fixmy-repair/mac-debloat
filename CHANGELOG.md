@@ -15,6 +15,9 @@
   progress from completed-backup evidence.
 - Separate file content matches from restricted flag loss, write permission
   gains and timestamp drift. Reject incomplete Phase 1 comparison records.
+- Check historical locker links against saved configurations and sibling
+  files without resolving them against the live system. Test an isolated
+  symlink archive round trip with nanosecond timestamps.
 
 ## 0.6.1-dev
 
