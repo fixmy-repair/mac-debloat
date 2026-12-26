@@ -54,6 +54,18 @@ class CommandTests(unittest.TestCase):
                 self.invoke(*args)
             self.assertEqual(raised.exception.code, 2)
 
+    def test_phase1_is_always_observational(self):
+        phase = Mock(return_value={"dryRun": True, "blockers": ["incomplete"]})
+        code, result = self.invoke("phase1", "--verify", "--destination", "/Volumes/SSD/phase1",
+                                   phase1=phase)
+        self.assertEqual(code, 2)
+        self.assertTrue(result["dryRun"])
+        self.assertTrue(phase.call_args.kwargs["verify"])
+        for args in (("--verify",), ("--output", "report"), ("--apply",), ("--save", "backup")):
+            with self.assertRaises(SystemExit):
+                self.invoke("phase1", *args, phase1=phase)
+        phase.assert_called_once()
+
     def test_dry_run_overrides_prepare(self):
         inspect = Mock(return_value={"blockers": ["live-execution-unavailable"]})
         code, _ = self.invoke("--dry-run", "withdraw", "a", "b", "/fixture", "--prepare",

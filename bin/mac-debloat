@@ -35,6 +35,7 @@ from assets.atomic import collect_atomic
 from assets.reconcile import reconcile_atomic
 from assets.analysis import analyze_assets
 from recovery.inventory import collect_recovery
+from recovery.phase1 import phase1
 from recovery.duplicates import collect_duplicates
 from recovery.clone_planner import plan_clones
 from recovery.allocation import analyze_allocation
@@ -263,6 +264,11 @@ def main():
     restore.add_argument("--output")
     restore.add_argument("--summary", action="store_true")
 
+    rehearsal = commands.add_parser("phase1", help="Rehearse independent backup and verify an existing copy")
+    rehearsal.add_argument("--destination", type=Path, help="Dedicated directory on an external encrypted APFS volume")
+    rehearsal.add_argument("--deep", action="store_true", help="Hash source contents and metadata")
+    rehearsal.add_argument("--verify", action="store_true", help="Compare an existing copy, implies --deep")
+
     cache = commands.add_parser("cachedelete", help="Estimate MobileAsset purgeable bytes only")
     cache.add_argument("--urgency", type=int, choices=range(1, 5), default=1)
     cache.add_argument("--output")
@@ -316,6 +322,17 @@ def main():
     if not compatible(build, architecture):
         raise RuntimeError("Unreviewed platform. Run compatibility for diagnostics.")
     validate_profiles(ROOT, build)
+
+    if args.command == "phase1":
+        if args.verify and not args.destination:
+            parser.error("--verify requires --destination")
+        report = phase1(ROOT, Path.home() / ".mac-debloat", destination=args.destination,
+                        deep=args.deep, verify=args.verify)
+        if current_build() != build:
+            raise RuntimeError("Build changed during Phase 1")
+        report.update(build=build, profile=args.profile)
+        emit(report)
+        return 2 if report["blockers"] else 0
 
     if args.command in ("preflight", "cachedelete"):
         report = (preflight(ROOT, build, architecture, args.profile) if args.command == "preflight"
