@@ -20,12 +20,23 @@ def decode_archive(blob):
     if "$top" not in archive:
         return archive
 
+    return decode_keyed(archive)
+
+
+def decode_keyed(archive):
     if archive.get("$archiver") != "NSKeyedArchiver":
         raise InventoryError("Unsupported archive format")
 
     objects = archive["$objects"]
 
+    # A shallow acyclic graph can still expand exponentially via shared UIDs.
+    remaining = 16384
+
     def resolve(value, depth=0, active=frozenset()):
+        nonlocal remaining
+        remaining -= 1
+        if remaining < 0:
+            raise InventoryError("Archive expansion limit exceeded")
         if depth > 64:
             raise InventoryError("Archive depth exceeded")
 

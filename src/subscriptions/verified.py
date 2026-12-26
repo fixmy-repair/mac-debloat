@@ -75,16 +75,20 @@ def compare_configuration(row, config):
         raise ValueError("Native configuration mismatch")
 
 
-def reconstruct(binary, record, owner):
-    archive = validate_backup(record, owner)
-    config = probe(binary, "verify", record["name"], archive=archive)
+def verify_archive(binary, name, archive, expiration):
+    config = probe(binary, "verify", name, archive=archive)
     if (set(config) != {"name", "assetSets", "usageAliases", "expiration"}
-            or config["name"] != record["name"]
+            or config["name"] != name
             or any(config[k] is not None and not isinstance(config[k], dict)
                    for k in ("assetSets", "usageAliases"))):
         raise ValueError("Unexpected archive configuration")
-    check_expiration(record["expiration"], config["expiration"])
+    check_expiration(expiration, config["expiration"])
     return config
+
+
+def reconstruct(binary, record, owner):
+    archive = validate_backup(record, owner)
+    return verify_archive(binary, record["name"], archive, record["expiration"])
 
 
 def assert_stable(before):

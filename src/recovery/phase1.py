@@ -2,13 +2,12 @@
 import os
 import re
 import sqlite3
-import stat
 import subprocess
 import uuid
-from contextlib import closing
 from pathlib import Path
 
 from inventory.security import observe, security_status
+from recovery.history import check_database, snapshot_names
 from recovery.backup_tree import scan_tree, differences
 from subscriptions.backup import MAX_RECORD
 from subscriptions.private import open_parent, read_private
@@ -85,29 +84,8 @@ def git_check(path):
     return {"objectCheckPassed": True, "stashEntries": len(git("stash", "list", "--format=%H").splitlines())}
 
 
-def check_database(path, owner):
-    """Only standalone historical databases. Never open the live database as immutable."""
-    before = path.lstat()
-    if (not stat.S_ISREG(before.st_mode) or path.resolve(strict=True) != path
-            or before.st_nlink != 1 or not 0 < before.st_size <= 64 * 1024 * 1024
-            or any(os.path.lexists(str(path) + ext) for ext in ("-wal", "-shm", "-journal"))):
-        raise ValueError("Incomplete database snapshot")
-    with closing(sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
-        db.execute("PRAGMA query_only=ON")
-        db.execute("PRAGMA trusted_schema=OFF")
-        if (db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]
-                or db.execute("SELECT k0 FROM DbVersion").fetchall() != [(2,)]
-                or db.execute("SELECT k0 FROM UserInformation").fetchall() != [(owner,)]
-                or db.execute("SELECT DISTINCT k4 FROM Subscriptions").fetchall() != [(owner,)]):
-            raise ValueError("Historical database check failed")
-    after = path.lstat()
-    if not os.path.samestat(before, after) or before.st_ctime_ns != after.st_ctime_ns:
-        raise ValueError("Historical database changed")
-
-
 def recovery_checks(root, directory, entries):
-    databases = [name / "UAFAssetSubscriptions.db" for name in entries
-                 if len(name.parts) == 1 and re.fullmatch(r"uaf-\d{8}-\d{6}", name.name)]
+    databases = snapshot_names(entries)
     archives = [name for name in entries if name.name.endswith(".uaf.json")]
     result = {"databases": len(databases), "databaseChecksPassed": 0,
               "archives": len(archives), "reconstructed": 0, "liveRestorationVerified": False}

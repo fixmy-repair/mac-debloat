@@ -96,3 +96,9 @@ attestation and a physical Full Security boot remain open.
   No Time Machine destination or independent external copy was verified.
   External comparison has fixture coverage only. Physical SSD validation,
   backup unlock and isolated restores remain outstanding.
+- Added read-only `subscription-history` with stable owner and snapshot checks,
+  bounded keyed archive expansion, native reconstruction and comparison against
+  live rows when present. On 26B118, four snapshots yielded 8, 7, 5 and 2
+  matching observations. All eight reviewed pairs were covered, none present
+  live, expired or conflicting at inspection. Source builds and daemon
+  acceptance remain unverified. No backup envelopes were created.

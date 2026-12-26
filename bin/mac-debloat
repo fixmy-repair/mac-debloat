@@ -35,6 +35,7 @@ from assets.atomic import collect_atomic
 from assets.reconcile import reconcile_atomic
 from assets.analysis import analyze_assets
 from recovery.inventory import collect_recovery
+from recovery.history import subscription_history
 from recovery.phase1 import phase1
 from recovery.duplicates import collect_duplicates
 from recovery.clone_planner import plan_clones
@@ -264,6 +265,7 @@ def main():
     restore.add_argument("--output")
     restore.add_argument("--summary", action="store_true")
 
+    commands.add_parser("subscription-history", help="Check reviewed targets in historical UAF snapshots")
     rehearsal = commands.add_parser("phase1", help="Rehearse independent backup and verify an existing copy")
     rehearsal.add_argument("--destination", type=Path, help="Dedicated directory on an external encrypted APFS volume")
     rehearsal.add_argument("--deep", action="store_true", help="Hash source contents and metadata")
@@ -322,6 +324,14 @@ def main():
     if not compatible(build, architecture):
         raise RuntimeError("Unreviewed platform. Run compatibility for diagnostics.")
     validate_profiles(ROOT, build)
+
+    if args.command == "subscription-history":
+        report = subscription_history(ROOT, Path.home() / ".mac-debloat")
+        if current_build() != build:
+            raise RuntimeError("Build changed during historical verification")
+        report.update(build=build, profile=args.profile)
+        emit(report)
+        return 2 if report["blockers"] else 0
 
     if args.command == "phase1":
         if args.verify and not args.destination:

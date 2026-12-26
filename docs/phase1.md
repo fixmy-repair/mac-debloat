@@ -11,6 +11,7 @@ never builds or runs software from an external copy.
 ./bin/mac-debloat compatibility
 ./bin/mac-debloat phase1 --dry-run
 ./bin/mac-debloat phase1 --dry-run --deep
+./bin/mac-debloat subscription-history --dry-run
 ```
 
 Every Phase 1 invocation is read-only, including verification. The command
@@ -40,6 +41,27 @@ metadata and can take a while. A partial scan reports only observed bytes.
 Allow space for unreadable entries, metadata and future growth. Do not infer
 whole-Mac backup requirements from this number. Time Machine source inclusion
 does not establish that an item has been backed up.
+
+### Historical subscription coverage
+
+`subscription-history` checks the local timestamped database copies separately
+from the saved subscription envelopes. It inspects only reviewed subscriber
+and subscription pairs. For each matching row it compares the database
+expiration, the decoded archive and a fresh native reconstruction through
+standard input. The native helper runs in verify mode only. A present live
+row must agree. Missing live rows remain absent.
+
+`reconstructedBySnapshot` counts observations in directory timestamp order.
+`targetsCovered` counts distinct pairs across all snapshots. A target can
+appear in several snapshots. Conflicts and expired copies block recovery.
+An incomplete check discards partial counts. Paths, owner identifiers and
+subscription contents are omitted from the report.
+
+Exit 2 is intentional even with complete coverage. The build in the report
+identifies the verifier's host. A historical database cannot establish its
+originating build or prove that the daemon would accept an archived object.
+Never promote these rows to current backup envelopes, replace the live
+database or use this check to bypass the transaction gates.
 
 ## With a mounted SSD
 

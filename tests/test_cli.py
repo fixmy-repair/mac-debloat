@@ -66,6 +66,18 @@ class CommandTests(unittest.TestCase):
                 self.invoke("phase1", *args, phase1=phase)
         phase.assert_called_once()
 
+    def test_subscription_history_has_no_write_options(self):
+        history = Mock(return_value={"dryRun": True, "blockers": ["unverified"]})
+        code, result = self.invoke("subscription-history", subscription_history=history)
+        self.assertEqual(code, 2)
+        self.assertTrue(result["dryRun"])
+        for option in ("--save", "--output", "--prepare", "--apply"):
+            with self.assertRaises(SystemExit):
+                self.invoke("subscription-history", option, subscription_history=history)
+        with self.assertRaisesRegex(RuntimeError, "Unreviewed"):
+            self.invoke("subscription-history", build="new", subscription_history=history)
+        history.assert_called_once()
+
     def test_dry_run_overrides_prepare(self):
         inspect = Mock(return_value={"blockers": ["live-execution-unavailable"]})
         code, _ = self.invoke("--dry-run", "withdraw", "a", "b", "/fixture", "--prepare",

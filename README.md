@@ -53,6 +53,7 @@ Only the compatibility report is available on unreviewed builds or architectures
     ./bin/mac-debloat compatibility
     ./bin/mac-debloat phase1 --dry-run
     ./bin/mac-debloat phase1 --dry-run --deep
+    ./bin/mac-debloat subscription-history --dry-run
     ./bin/mac-debloat preflight
     ./bin/mac-debloat baseline
     ./bin/mac-debloat validate-policy
@@ -75,6 +76,8 @@ Git stashes and the recovery directory. It can compare an existing external
 copy without writing files. Security diagnostics use structured System
 Information boot policy data alongside SIP, authenticated root and the actual
 mounted snapshot. Unknown or conflicting evidence blocks validation.
+Use `subscription-history` to check which reviewed targets reconstruct from
+historical databases. It never exports a backup or submits a restoration.
 
 ### Subscription analysis
 
