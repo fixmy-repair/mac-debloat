@@ -150,3 +150,31 @@ attestation and a physical Full Security boot remain open.
   both sides. The backup is unencrypted. Content comparison alone cannot
   verify metadata after restore, restricted data, daemon recovery or overall
   recoverability. A separate private archive and isolated restores remain open.
+
+### Physical Time Machine restore rehearsal on 26B118
+
+At `0fd87c4`, refreshed the Time Machine backup after pushing the branch.
+Used the ordinary console account and `tmutil restore` against the mounted
+read-only snapshot. Restored into new directories on a temporary encrypted
+APFS image with ownership enabled and `noexec,nosuid,nodev,nobrowse`.
+Neither checkout was replaced. No code or Git commands ran from restored
+files. Released the snapshot view, detached the test image and removed the
+temporary workspace after comparison.
+
+| Check | Observed result |
+| --- | --- |
+| Active checkout | 434 of 434 regular file contents matched, including local and remote branch references |
+| Readable recovery data | 9,540 of 9,540 regular file contents matched by SHA-256, including the 942-file legacy checkout, stash reference and reflog |
+| Links | 87 hard-link groups and 133 symlink targets preserved. One absolute historical locker target is absent from the active system. The adjacent historical locker matched across the source, snapshot and restore. No link was rewritten. |
+| Subscription data | Four restored databases passed structure and ownership checks. One saved subscription and 22 historical records across eight targets reconstructed. No live restoration was attempted. |
+| Time Machine checksums | Both repositories and all 15 readable top-level recovery items passed individually. The whole recovery tree returned status 255 with enumeration error 257 on both restricted directories. Their entries retained root ownership and mode 0700 in the snapshot. Contents remain unverified. |
+| Git metadata | 265 active and 750 legacy Git objects changed from 0444 to 0644. Reapplying the snapshot modes only to disposable copies restored the modes. Modification times still differed from the live sources. |
+| Recovery metadata | 16,946 owner, 16,934 group, 16,770 restricted-flag, 752 mode and 2,534 modification-time differences. ACLs and extended attributes matched across the readable entries. No protected flags or owners were changed on the Mac. |
+
+**Recovery remains blocked.** The two unreadable directories need a trusted,
+authorized comparison and restore test. The unencrypted Time Machine volume
+cannot satisfy the separate encrypted archive requirement. Retest ownership,
+flags and timestamps before relying on a metadata-preserving restore. The
+internal APFS container has a Recovery volume. Its presence does not prove
+that Recovery boots. The broken seal, permissive boot policy and unknown AMFI
+state remain unresolved. No system security settings changed.

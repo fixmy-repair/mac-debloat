@@ -188,3 +188,19 @@ and both checkout matches. A matching sample cannot establish how the files
 were restored, whether another machine can unlock the disk or whether the
 other data is recoverable. The manual checks remain open. Physical validation
 is pending. Do not run copied tools to test them on the working Mac.
+
+### Time Machine restore observations
+
+The [physical rehearsal](../research/security-release-plan.md#physical-time-machine-restore-rehearsal-on-26b118)
+tested a Time Machine restore separately from the encrypted archive workflow
+above. Use a new isolated destination for each restore. Keep the source
+checkouts quiet and record their commit IDs before backup. Check the latest
+snapshot after a push because remote-tracking references can change even when
+the working files stay the same.
+
+Compare the restored contents, link relationships and metadata before
+attempting repairs. In the physical test the ordinary-user restore changed
+Git object modes and lost ownership and restricted flags on historical data.
+Even when every readable file matches by SHA-256, keep the recovery gate
+closed for unreadable directories or metadata drift. The CLI does not infer
+that a manual restore was tested from a Time Machine timestamp.
