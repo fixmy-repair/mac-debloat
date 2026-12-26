@@ -33,6 +33,11 @@ LIBC.getxattr.argtypes = [
 
 LIBC.getxattr.restype = ctypes.c_ssize_t
 
+LIBC.flistxattr.argtypes = [ctypes.c_int, *LIBC.listxattr.argtypes[1:]]
+LIBC.flistxattr.restype = ctypes.c_ssize_t
+LIBC.fgetxattr.argtypes = [ctypes.c_int, *LIBC.getxattr.argtypes[1:]]
+LIBC.fgetxattr.restype = ctypes.c_ssize_t
+
 MAX_BUFFER = 64 * 1024 * 1024
 
 def read_buffer(operation, *arguments):
@@ -74,9 +79,11 @@ def read_buffer(operation, *arguments):
     )
 
 def list_attributes(item):
-    filename = os.fsencode(item)
+    filename = item if isinstance(item, int) else os.fsencode(item)
 
     def operation(buffer, size, options):
+        if isinstance(item, int):
+            return LIBC.flistxattr(item, buffer, size, 0)
         return LIBC.listxattr(
             filename, buffer, size, options
         )
@@ -111,10 +118,12 @@ def list_attributes(item):
     return sorted(names)
 
 def get_attribute(item, name):
-    filename = os.fsencode(item)
+    filename = item if isinstance(item, int) else os.fsencode(item)
     attribute = os.fsencode(name)
 
     def operation(buffer, size, options):
+        if isinstance(item, int):
+            return LIBC.fgetxattr(item, attribute, buffer, size, 0, 0)
         return LIBC.getxattr(
             filename,
             attribute,

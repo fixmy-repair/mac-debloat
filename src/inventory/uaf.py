@@ -11,7 +11,7 @@ DB = Path(
 class InventoryError(RuntimeError):
     pass
 
-def decode_archive(blob):
+def decode_archive(blob, *, max_nodes=16384):
     if blob is None:
         return None
 
@@ -20,12 +20,23 @@ def decode_archive(blob):
     if "$top" not in archive:
         return archive
 
+    return decode_keyed(archive, max_nodes=max_nodes)
+
+
+def decode_keyed(archive, *, max_nodes=16384):
     if archive.get("$archiver") != "NSKeyedArchiver":
         raise InventoryError("Unsupported archive format")
 
     objects = archive["$objects"]
 
+    # A shallow acyclic graph can still expand exponentially via shared UIDs.
+    remaining = max_nodes
+
     def resolve(value, depth=0, active=frozenset()):
+        nonlocal remaining
+        remaining -= 1
+        if remaining < 0:
+            raise InventoryError("Archive expansion limit exceeded")
         if depth > 64:
             raise InventoryError("Archive depth exceeded")
 
@@ -189,7 +200,24 @@ def collect_uaf(database=DB):
 
             usages[name] = decode_archive(blob)
 
+        keys = [row[0] for row in connection.execute("SELECT k0 FROM UserInformation")]
+        registered = set(keys)
+        if len(registered) != len(keys):
+            raise InventoryError("Ambiguous user registration")
+        owner_counts = {}
+        for entry in subscriptions:
+            owner = entry["ownerUUID"]
+            owner_counts[owner] = owner_counts.get(owner, 0) + 1
+        owner_evidence = {
+            "distinctSubscriptionOwners": len(owner_counts),
+            "distinctUserInformationKeys": len(registered),
+            "ownersWithMatchingKey": sum(owner in registered for owner in owner_counts),
+            "rowsWithMatchingKey": sum(count for owner, count in owner_counts.items() if owner in registered),
+            "rowsWithoutMatchingKey": sum(count for owner, count in owner_counts.items() if owner not in registered),
+            "accountIdentityVerified": False
+        }
         return {
+            "ownerEvidence": owner_evidence,
             "schemaVersion": 1,
             "databaseVersion": 2,
             "integrity": "ok",

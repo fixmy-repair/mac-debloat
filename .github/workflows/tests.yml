@@ -4,13 +4,23 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      image:
+        description: macOS fixture runner
+        type: choice
+        default: macos-15
+        options:
+          - macos-26
+          - macos-15
+          - macos-15-intel
 
 permissions:
   contents: read
 
 jobs:
   fixtures:
-    runs-on: macos-15
+    # Apple silicon by default. Both alternate pools run the same checks.
+    runs-on: ${{ inputs.image == 'macos-15-intel' && 'macos-15-intel' || inputs.image == 'macos-26' && 'macos-26' || 'macos-15' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -19,8 +29,17 @@ jobs:
       - name: Python fixture tests
         env:
           PYTHONPATH: src
-        run: /usr/bin/python3 -m unittest discover -s tests -v
+        run: |
+          /usr/bin/python3 -m unittest discover -s tests -v
+          /usr/bin/python3 -m unittest discover -s native/cachedelete -v
       - name: Syntax checks
         run: |
           /usr/bin/python3 -m compileall -q src tests bin/mac-debloat
-          /bin/bash -n build-native.sh
+          for script in build-native.sh test-*.sh; do /bin/bash -n "$script"; done
+          for source in native/asset-owners/*.m native/cachedelete/*.m native/uafctl/*.m native/alias-resolver/*.m; do
+            /usr/bin/xcrun clang -fobjc-arc -fsyntax-only -Wall -Wextra -Werror "$source"
+          done
+      - name: Native evidence fixtures
+        env:
+          MD_SANITIZERS: address,undefined
+        run: /bin/bash test-native-evidence.sh

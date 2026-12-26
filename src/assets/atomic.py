@@ -64,7 +64,8 @@ def decode_state(file, field):
             f"Missing archived field: {field}"
         )
 
-    decoded = decode_archive(archive)
+    # One system state can contain hundreds of selectors and their metadata.
+    decoded = decode_archive(archive, max_nodes=262144)
 
     if not isinstance(decoded, dict):
         raise AtomicInventoryError(

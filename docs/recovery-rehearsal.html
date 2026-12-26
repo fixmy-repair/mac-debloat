@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Recovery boot rehearsal · Apple silicon</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0 auto; max-width: 48rem; padding: 2rem 1.25rem; color: #152d39;
+         background: white; font: 1rem/1.4 -apple-system, BlinkMacSystemFont, sans-serif }
+  header { border-top: 5px solid #006957; padding-top: .8rem }
+  small { color: #006957; font-weight: bold; letter-spacing: .09em }
+  h1 { margin: .15em 0; font-size: 1.8em; line-height: 1.15 }
+  h2 { font-size: 1.1em; margin: 1em 0 .35em; border-bottom: 1px solid #82979e }
+  p { margin: .5em 0 }
+  aside { border: 2px solid #a9411a; color: #782e12; padding: .6em .8em; margin-top: .75em }
+  ul { padding: 0; margin: .3em 0; list-style: none }
+  li { position: relative; padding: .16em 0 .16em 1.5em; break-inside: avoid }
+  li::before { content: ""; position: absolute; left: 0; top: .38em; height: .8em; width: .8em;
+               border: 1.3px solid currentColor; border-radius: .08em }
+  footer { margin-top: 1em; font-size: .85em }
+  a { color: #005c51 }
+  .line { display: inline-block; border-bottom: 1px solid #70838a; min-width: 7em; height: 1em }
+  @page { margin: 14mm }
+  @media print { body { padding: 0; max-width: none; font-size: 10.5pt; line-height: 1.28 } }
+</style>
+<header>
+  <small>APPLE SILICON &nbsp; / &nbsp; OBSERVATION ONLY</small>
+  <h1>Recovery boot rehearsal</h1>
+  <p>Print this sheet or save it on another device. Mark only what you verified.
+     Leave out names, passwords, identifiers and recovery keys.</p>
+</header>
+<aside><strong>Hold until approved.</strong> A restart can interrupt work or expose a boot failure.
+  Stop if backups are incomplete, the target is uncertain or authentication fails.
+  Do not apply a security policy, repair, reinstall, restore or erase during this test.</aside>
+<h2>1 &nbsp; Before shutting down</h2>
+<ul>
+  <li>Saved work and paused active writers. Verified the last completed backup against the final edits,
+      Git history, local changes, databases and personal data. Checked excluded files and original media separately.</li>
+  <li>Confirmed independent access to essential copies, credentials, second factor, local administrator
+      account and a support route if normal startup fails. Connected power.</li>
+  <li>Saved private before reports. Recorded the expected internal system, build and repository revision.
+      Confirmed approval for this restart.</li>
+  <li>Waited for transfers to finish. Safely ejected the backup volumes and disconnected the SSD.</li>
+</ul>
+<h2>2 &nbsp; Observe Recovery</h2>
+<ul>
+  <li>Shut down completely. Held power until startup options appeared.
+      Chose <strong>Options → Continue</strong> and confirmed the intended system.</li>
+  <li>Authenticated locally when prompted and reached the Recovery app.
+      If no prompt appeared, record authentication as untested.</li>
+  <li>Confirmed the internal system and Data volume were visible. Checked network availability.
+      Inspected the intended installation in Utilities → Startup Security Utility and closed it without applying changes.</li>
+  <li>Exited Recovery and restarted normally. If blocked, stop and seek support.
+      Keep the backup offline. Do not improvise a policy change.</li>
+</ul>
+<h2>3 &nbsp; After normal startup</h2>
+<ul>
+  <li>Verified login, essential apps and projects. Compared security with the saved report.
+      Confirmed a new boot session on this Mac and checked for unexpected build, volume or policy changes.</li>
+  <li>Reconnected the SSD and confirmed access to the expected backups.
+      Recorded any failure or untested step. A successful rehearsal grants no authority to change settings.</li>
+</ul>
+<p>Date <span class="line"></span> &nbsp; Build <span class="line"></span> &nbsp; Revision <span class="line"></span></p>
+<p>Result &nbsp; □ Passed &nbsp; □ Incomplete &nbsp; □ Blocked &nbsp; &nbsp; Notes <span class="line"></span></p>
+<footer>See <a href="https://support.apple.com/en-gb/guide/mac-help/mchl82829c17/27/mac/27">Apple’s Recovery instructions</a>
+  and the repository’s <code>docs/security-restoration.md</code> before the rehearsal.</footer>
+</html>

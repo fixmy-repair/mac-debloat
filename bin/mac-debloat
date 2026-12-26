@@ -12,9 +12,19 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "src"))
 
 from core.policy import validate_profiles
+from core.preflight import preflight
+from assets.cachedelete import estimate
+from core.profiles import PROFILES, compatibility, compatible, compare_compatibility
+from inventory.security import boot_session_digest, security_status
+from inventory.baseline import baseline, compare_samples
+from subscriptions.private import read_private
+from subscriptions.verified import verify_ownership, verify_subscription
+from subscriptions.journal import inspect
+from subscriptions.observation import LiveObserver
 from core.planner import create_plan
 from inventory.system import collect_system
 from inventory.uaf import collect_uaf
@@ -25,13 +35,15 @@ from assets.atomic import collect_atomic
 from assets.reconcile import reconcile_atomic
 from assets.analysis import analyze_assets
 from recovery.inventory import collect_recovery
+from recovery.history import subscription_history
+from recovery.phase1 import phase1
 from recovery.duplicates import collect_duplicates
 from recovery.clone_planner import plan_clones
 from recovery.allocation import analyze_allocation
 from recovery.catalog import build_catalog
 from recovery.restore_planner import build_restore_plan
 
-VERSION = "0.7.0-dev"
+VERSION = "0.8.0-dev"
 
 def current_owner_uuid():
     username = pwd.getpwuid(os.getuid()).pw_name
@@ -68,7 +80,8 @@ def emit(data, output=None):
     if output:
         destination = Path(output).expanduser()
 
-        with destination.open("x") as stream:
+        fd = os.open(destination, os.O_EXCL | os.O_CREAT | os.O_WRONLY, 0o600)
+        with os.fdopen(fd, "w") as stream:
             stream.write(content)
 
         print(f"Report saved: {destination}")
@@ -86,8 +99,8 @@ def collect_inventory():
 
     return inventory
 
-def combined_plan(inventory):
-    result = create_plan(ROOT, inventory)
+def combined_plan(inventory, profile):
+    result = create_plan(ROOT, inventory, profile)
 
     uaf_plan = plan_subscriptions(
         ROOT,
@@ -147,7 +160,7 @@ def combined_plan(inventory):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Version-aware macOS debloat utility"
+        description="Version-aware macOS debloat utility", allow_abbrev=False
     )
 
     parser.add_argument(
@@ -156,6 +169,8 @@ def main():
         version=VERSION
     )
 
+    parser.add_argument("--profile", choices=PROFILES, default="secure")
+    parser.add_argument("--dry-run", action="store_true", help="Never write reports or backups")
     commands = parser.add_subparsers(
         dest="command",
         required=True
@@ -250,19 +265,137 @@ def main():
     restore.add_argument("--output")
     restore.add_argument("--summary", action="store_true")
 
+    commands.add_parser("subscription-history", help="Check reviewed targets in historical UAF snapshots")
+    rehearsal = commands.add_parser("phase1", help="Rehearse independent backup and verify an existing copy")
+    rehearsal.add_argument("--destination", type=Path, help="Dedicated directory on an external encrypted APFS volume")
+    rehearsal.add_argument("--deep", action="store_true", help="Hash source contents and metadata")
+    rehearsal.add_argument("--verify", action="store_true", help="Compare an existing copy, implies --deep")
+    rehearsal.add_argument("--restored-checkouts", type=Path,
+                           help="Compare independently restored checkouts during --verify")
+
+    cache = commands.add_parser("cachedelete", help="Estimate MobileAsset purgeable bytes only")
+    cache.add_argument("--urgency", type=int, choices=range(1, 5), default=1)
+    cache.add_argument("--output")
+    for name in ("compatibility", "baseline", "preflight"):
+        command = commands.add_parser(name, help="Inspect " + name + " without changes")
+        command.add_argument("--output")
+        if name in ("baseline", "compatibility"):
+            command.add_argument("--before", type=Path, help=f"Compare a private prior {name} report")
+    for name in ("backup", "verify-backup"):
+        command = commands.add_parser(name, help="Independently reconstruct one UAF subscription")
+        command.add_argument("subscriber")
+        command.add_argument("subscription")
+        if name == "backup":
+            command.add_argument("--save", type=Path, help="Publish to a new absolute private path")
+        else:
+            command.add_argument("backup", type=Path)
+
+    for name in ("withdraw", "restore", "recover"):
+        command = commands.add_parser(name, help="Reconcile UAF transaction evidence without live changes")
+        command.add_argument("subscriber")
+        command.add_argument("subscription")
+        command.add_argument("backup", type=Path)
+        if name == "withdraw":
+            command.add_argument("--prepare", action="store_true", help="Record verified intent only")
+
+    for command in commands.choices.values():
+        command.allow_abbrev = False
+        command.add_argument("--profile", choices=PROFILES, default=argparse.SUPPRESS)
+        command.add_argument("--dry-run", action="store_true", default=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.dry_run and getattr(args, "output", None):
+        parser.error("--dry-run cannot write a report")
 
     if platform.system() != "Darwin":
         raise RuntimeError("macOS is required")
 
-    if os.geteuid() == 0:
+    if os.getuid() == 0 or os.geteuid() != os.getuid():
         raise RuntimeError(
             "Run as the logged-in desktop user"
         )
 
     build = current_build()
 
+    architecture = platform.machine()
+    if args.command == "compatibility":
+        report = compatibility(build, architecture, args.profile, security_status())
+        report.update(schemaVersion=1, reportType="compatibility")
+        if args.before or args.output:
+            report["bootSessionSHA256"] = boot_session_digest()
+        if args.before:
+            prior = read_private(args.before, 65536)
+            comparison = report["comparison"] = compare_compatibility(prior, report)
+            if comparison["bootSessionChanged"] is not True:
+                report["blockers"].append("new-boot-session-unconfirmed")
+        if not args.output:
+            report.pop("bootSessionSHA256", None)
+        if current_build() != build:
+            raise RuntimeError("Build changed during compatibility checks")
+        if report["reviewedPlatform"]:
+            validate_profiles(ROOT, build)
+        emit(report, args.output)
+        return 2 if report["blockers"] else 0
+    if not compatible(build, architecture):
+        raise RuntimeError("Unreviewed platform. Run compatibility for diagnostics.")
     validate_profiles(ROOT, build)
+
+    if args.command == "subscription-history":
+        report = subscription_history(ROOT, Path.home() / ".mac-debloat")
+        if current_build() != build:
+            raise RuntimeError("Build changed during historical verification")
+        report.update(build=build, profile=args.profile)
+        emit(report)
+        return 2 if report["blockers"] else 0
+
+    if args.command == "phase1":
+        if args.verify and not args.destination:
+            parser.error("--verify requires --destination")
+        if args.restored_checkouts and not args.verify:
+            parser.error("--restored-checkouts requires --verify")
+        report = phase1(ROOT, Path.home() / ".mac-debloat", destination=args.destination,
+                        deep=args.deep, verify=args.verify, restored_checkouts=args.restored_checkouts)
+        if current_build() != build:
+            raise RuntimeError("Build changed during Phase 1")
+        report.update(build=build, profile=args.profile)
+        emit(report)
+        return 2 if report["blockers"] else 0
+
+    if args.command in ("preflight", "cachedelete"):
+        report = (preflight(ROOT, build, architecture, args.profile) if args.command == "preflight"
+                  else estimate(ROOT, args.urgency))
+        if current_build() != build:
+            raise RuntimeError("Build changed during checks")
+        report["profile"] = args.profile
+        emit(report, args.output)
+        return 2 if report["blockers"] else 0
+
+    if args.command in ("withdraw", "restore", "recover"):
+        result = inspect(args.backup, (args.subscriber, args.subscription), args.profile,
+                         LiveObserver(ROOT), args.command,
+                         prepare=getattr(args, "prepare", False) and not args.dry_run)
+        emit(result)
+        return 2 if result["blockers"] else 0
+
+    if args.command == "baseline":
+        report = baseline()
+        if current_build() != build:
+            raise RuntimeError("Build changed during collection")
+        report.update(schemaVersion=1, build=build, profile=args.profile, security=security_status(),
+                      executionAuthorized=False)
+        if args.before:
+            report["comparison"] = compare_samples(read_private(args.before, 65536), report)
+        emit(report, args.output)
+        return 0
+
+    if args.command in ("backup", "verify-backup"):
+        existing = args.command == "verify-backup"
+        path = args.backup if existing else args.save
+        result = verify_subscription(ROOT / "bin/uaf-inventory",
+                                     (args.subscriber, args.subscription), path,
+                                     existing=existing, dry_run=args.dry_run)
+        result.update(profile=args.profile, dryRun=args.dry_run or (not existing and path is None))
+        emit(result)
+        return 0
 
     if args.command == "restore-plan":
         result = build_restore_plan(Path.home() / ".mac-debloat", build, deep=args.deep, evidence_path=args.evidence)
@@ -419,6 +552,8 @@ def main():
                     "blockers": result["blockers"]
                 }
 
+        result["profile"] = args.profile
+        result["executionAuthorized"] = False
         emit(result, args.output)
 
         return 0 if analysis["status"] == "passed" else 2
@@ -434,7 +569,12 @@ def main():
         emit(inventory, args.output)
         return 0
 
-    result = combined_plan(inventory)
+    verify_ownership(inventory["uaf"], inventory["system"]["ownerUUID"])
+    result = combined_plan(inventory, args.profile)
+    result["dryRun"] = True
+    result["compatibility"] = compatibility(build, architecture, args.profile, security_status())
+    if args.command == "status" or args.summary:
+        result["compatibility"].pop("operations")
 
     if args.command == "status":
         result.pop("operations")
@@ -457,7 +597,7 @@ def main():
 
     emit(result, args.output)
 
-    return 2 if result["warnings"] else 0
+    return 2 if result["warnings"] or result["compatibility"]["blockers"] else 0
 
 if __name__ == "__main__":
     try:
