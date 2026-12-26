@@ -9,6 +9,10 @@
   for interrupted withdrawal and restoration.
 - Report strictly scoped MobileAsset estimates. Live mutations remain disabled.
 - Document pending physical validation and independent recovery requirements.
+- Check historical UAF coverage, boot policy and post-update security drift.
+- Rehearse Phase 1 backups, validate archive media and Git dependencies,
+  compare isolated checkout restores and distinguish Time Machine transfer
+  progress from completed-backup evidence.
 
 ## 0.6.1-dev
 

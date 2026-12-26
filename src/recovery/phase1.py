@@ -7,6 +7,8 @@ import uuid
 from pathlib import Path
 
 from inventory.security import observe, security_status
+from recovery.media import DISKUTIL, DestinationError, archive_volume, media_evidence, checked_uuid
+from recovery.time_machine import backup_status
 from recovery.history import check_database, snapshot_names
 from recovery.backup_tree import scan_tree, differences
 from recovery.restore_sample import compare_restored, private_container
@@ -16,68 +18,6 @@ from subscriptions.verified import owned_inventory, verify_subscription
 
 DATA = Path("/System/Volumes/Data")
 LEGACY = Path("tools/mac-debloat")
-DISKUTIL = "/usr/sbin/diskutil"
-
-
-def media_evidence(info, external):
-    """Require affirmative evidence of external physical APFS storage and encryption."""
-    if not isinstance(info, dict) or not isinstance(external, dict):
-        return False
-    disks = external.get("AllDisks")
-    stores = info.get("APFSPhysicalStores")
-    return (info.get("Internal") is False and info.get("FilesystemType") == "apfs"
-            and info.get("FileVault") is True and info.get("GlobalPermissionsEnabled") is True
-            and isinstance(disks, list) and isinstance(stores, list) and len(stores) > 0
-            and all(isinstance(s, dict) and isinstance(s.get("APFSPhysicalStore"), str)
-                    and re.fullmatch(r"disk[0-9]+s[0-9]+", s["APFSPhysicalStore"])
-                    and s["APFSPhysicalStore"] in disks for s in stores))
-
-
-class DestinationError(ValueError):
-    """Static diagnostic without user paths or disk identifiers."""
-
-
-def checked_uuid(value):
-    if isinstance(value, str) and re.fullmatch(
-            r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", value):
-        parsed = uuid.UUID(value)
-        if parsed.int:
-            return parsed
-    raise ValueError("Missing or invalid identifier")
-
-
-def archive_volume(info, topology):
-    """Correlate diskutil info with APFS topology before trusting a mounted archive."""
-    try:
-        device = info["DeviceIdentifier"]
-        volume_id = checked_uuid(info["VolumeUUID"])
-        containers = topology["Containers"]
-        if (not re.fullmatch(r"disk[0-9]+s[0-9]+", device) or info["APFSSnapshot"] is not False
-                or not isinstance(containers, list)):
-            raise ValueError
-        matches = []
-        for container in containers:
-            if not isinstance(container["Volumes"], list):
-                raise ValueError
-            for volume in container["Volumes"]:
-                if (volume["DeviceIdentifier"] == device
-                        or checked_uuid(volume["APFSVolumeUUID"]) == volume_id):
-                    matches.append((container, volume))
-        (container, volume), = matches
-        stores = sorted(item["DeviceIdentifier"] for item in container["PhysicalStores"])
-        if (container["ContainerReference"] != info["APFSContainerReference"]
-                or not re.fullmatch(r"disk[0-9]+", container["ContainerReference"])
-                or not stores or len(stores) != len(set(stores))
-                or stores != sorted(item["APFSPhysicalStore"] for item in info["APFSPhysicalStores"])
-                or volume["DeviceIdentifier"] != device
-                or checked_uuid(volume["APFSVolumeUUID"]) != volume_id
-                or volume["Roles"] != [] or volume["Locked"] is not False
-                or volume["CryptoMigrationOn"] is not False
-                or volume["Encryption"] is not True or volume["FileVault"] is not True):
-            raise ValueError
-        return checked_uuid(container["APFSContainerUUID"]), volume_id, tuple(stores)
-    except (KeyError, TypeError, ValueError):
-        raise DestinationError("Expected a unique, encrypted APFS data volume without a special role") from None
 
 
 def destination_info(path, sources, verify):
@@ -188,7 +128,9 @@ def time_machine(sources):
         match = re.fullmatch(r"\[(Included|Excluded)\][ \t]+" + re.escape(str(source)),
                              answer or "")
         included[label] = match.group(1).lower() if match else "unknown"
-    return {"destination": configured, "sourceSelection": included, "restoreTested": False}
+    status = backup_status(destinations[0]) if configured == "configured" and len(destinations) == 1 else {}
+    return {"destination": configured, "sourceSelection": included, "restoreTested": False,
+            "backup": status or {"state": "unknown", "completionObserved": False}}
 
 
 def phase1(root, recovery, *, destination=None, deep=False, verify=False, restored_checkouts=None):
@@ -311,7 +253,9 @@ def phase1(root, recovery, *, destination=None, deep=False, verify=False, restor
             blockers.append("restored-checkouts-unverified")
     if report["timeMachine"]["destination"] != "configured":
         blockers.append("time-machine-destination-unconfirmed")
-    if set(report["timeMachine"]["sourceSelection"].values()) != {"included"}:
+    elif not report["timeMachine"].get("backup", {}).get("completionObserved"):
+        blockers.append("time-machine-completion-unconfirmed")
+    if report["timeMachine"]["sourceSelection"] != dict.fromkeys(sources, "included"):
         blockers.append("time-machine-inclusion-unconfirmed")
     if any(tree["summary"]["symlinksRequiringReview"] for tree in inventories.values()):
         blockers.append("symlink-targets-require-review")

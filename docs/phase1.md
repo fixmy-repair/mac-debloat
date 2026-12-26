@@ -5,7 +5,7 @@ desktop user on arm64 build 26B118. The local `bin/uaf-inventory` built by
 `build-native.sh` is needed for native archive verification. The rehearsal
 never builds or runs software from an external copy.
 
-## Before the SSD arrives
+## Inspect the sources and Time Machine
 
 ```sh
 ./bin/mac-debloat compatibility
@@ -97,6 +97,31 @@ has only been exercised with fixtures pending hardware validation.
 The Time Machine check expects unique destination IDs and an exact response
 for each source path. Unrecognized output remains unknown. Confirm the actual
 Time Machine volume, backup dates and restore results separately.
+
+### Reading Time Machine evidence
+
+`phase1 --dry-run` also works while Time Machine is copying. For a single
+configured, mounted, external APFS backup volume, `timeMachine.backup`
+reports the observed encryption state and activity. It matches the active
+destination ID and mount point to the configuration and checks APFS identity,
+role and encryption separately. It never mounts a disk, starts or stops
+Time Machine, requests elevated privileges or changes encryption.
+
+- `running` can include the first-backup flag, copied bytes and an estimate.
+  The estimate can change. Even 100% progress cannot confirm completion.
+- `idle` means no transfer was reported. A completed timestamp from
+  `tmutil latestbackup -t` is required for `completionObserved`. The age
+  in whole hours is advisory. Missing permissions, an empty result or an
+  invalid timestamp leave completion unconfirmed.
+- `unknown` includes ambiguous destinations, unsupported storage, conflicting
+  identity or a changed mount. Review the backup in Time Machine.
+
+Neither a timestamp nor inclusion proves that a particular file is
+recoverable. Test an isolated restore, including the latest project changes.
+Time Machine can use an unencrypted disk, but anyone who obtains it can read
+its contents. See [Apple's backup security guidance](https://support.apple.com/guide/mac-help/keep-your-time-machine-backup-disk-secure-mh21241/mac).
+The separate development archive check still requires encryption and rejects
+Time Machine volumes. Never place project files inside the backup volume.
 
 ## Verify an independently created copy
 

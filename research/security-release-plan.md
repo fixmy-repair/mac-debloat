@@ -125,5 +125,11 @@ attestation and a physical Full Security boot remain open.
 - Added an optional Phase 1 comparison for independently restored development
   and legacy checkouts. Fixtures cover Git stash differences, overlapping
   paths, shared files, concurrent edits, incomplete archive data and privacy.
-  Only source Git repositories are executed against. Physical restore testing
+  Git runs only on the source repositories. Physical restore testing
   and independent confirmation of restore provenance remain open.
+- On physical external APFS storage, confirmed that the Time Machine backup
+  role, configured destination and active first transfer can be correlated
+  without elevated privileges. Phase 1 now reports progress separately from
+  a completed-backup timestamp. No archive files were added to the Time
+  Machine volume. A completed backup, independent encrypted archive and
+  isolated restores still require verification.
