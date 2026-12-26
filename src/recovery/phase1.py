@@ -9,6 +9,7 @@ from pathlib import Path
 from inventory.security import observe, security_status
 from recovery.media import DISKUTIL, DestinationError, archive_volume, media_evidence, checked_uuid
 from recovery.time_machine import backup_status
+from recovery.boot import boot_evidence, boot_report
 from recovery.history import check_database, snapshot_names
 from recovery.locker_history import inspect_lockers
 from recovery.backup_tree import scan_tree, differences
@@ -145,6 +146,7 @@ def phase1(root, recovery, *, destination=None, deep=False, verify=False, restor
         raise ValueError("Restored checkout comparison requires archive verification")
     deep = deep or verify
     sources = {"checkout": root, "recovery": recovery}
+    initial_boot = boot_evidence()
     blockers = []
     report = {"schemaVersion": 1, "dryRun": True, "executionAuthorized": False,
               "readyForSecurityChanges": False, "mode": "verify" if verify else "plan",
@@ -152,7 +154,8 @@ def phase1(root, recovery, *, destination=None, deep=False, verify=False, restor
               "sources": {}, "destination": {"specified": destination is not None},
               "blockers": blockers, "archiveComparisonPassed": False,
               "manualChecks": ["independent-time-machine-restore", "other-projects-and-personal-data",
-                               "encrypted-backup-unlock", "isolated-sample-restore"]}
+                               "encrypted-backup-unlock", "isolated-sample-restore",
+                               "recovery-boot-and-owner-authentication"]}
     errors = (OSError, RuntimeError, ValueError, sqlite3.Error, subprocess.SubprocessError)
     device = None
     if destination is None:
@@ -261,6 +264,9 @@ def phase1(root, recovery, *, destination=None, deep=False, verify=False, restor
                     for pair in comparisons.values()))
         if not sample["comparisonPassed"]:
             blockers.append("restored-checkouts-unverified")
+    boot = report["bootRecovery"] = boot_report(initial_boot, boot_evidence())
+    if not boot["stableVolumeOwnerAndRecoveryMapping"]:
+        blockers.append("volume-owner-or-recovery-unconfirmed")
     if report["timeMachine"]["destination"] != "configured":
         blockers.append("time-machine-destination-unconfirmed")
     elif not report["timeMachine"].get("backup", {}).get("completionObserved"):

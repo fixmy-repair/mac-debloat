@@ -38,6 +38,7 @@ class RestoredCheckoutTests(unittest.TestCase):
             return check_root(path, sources, dest, -1)
 
         with patch.object(p, "time_machine", return_value=tm), patch.object(p, "security_status", return_value={}), \
+                patch.object(p, "boot_evidence", return_value=None), \
                 patch.object(p, "git_check", return_value={"objectCheckPassed": git_passed}) as git, \
                 patch.object(p, "recovery_checks", return_value=checks), \
                 patch.object(p, "destination_info", return_value=(self.device, "volume", 5000)), \

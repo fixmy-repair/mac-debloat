@@ -20,6 +20,23 @@ permission-change or security-change option. An exit code of 2 is expected
 while manual recovery checks remain. No result authorizes a reboot or policy
 change.
 
+### Local recovery observations
+
+Phase 1 compares the console account and internal APFS identities before
+and after the scan. It checks the mounted System snapshot and Data volume
+against the same volume group, a populated Recovery volume named by both
+mounts, and a unique local console account owner entry on each mount.
+Only booleans appear in `bootRecovery`. Missing, ambiguous or changed
+evidence adds `volume-owner-or-recovery-unconfirmed`. This is independent
+of the file comparison in `archiveComparisonPassed`.
+
+Even with `stableVolumeOwnerAndRecoveryMapping` true, Recovery might fail
+to start or reject authentication. The CLI cannot test either from the
+running system. It never attempts a password, changes a policy or sets
+`readyForSecurityChanges`. Check credentials and a fallback independently.
+
+### Source trees
+
 The two sources have fixed names in the report and in a future archive.
 
 | Directory | Content to preserve |

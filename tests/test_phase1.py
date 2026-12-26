@@ -160,6 +160,9 @@ class GitTests(unittest.TestCase):
 
 class TreeTests(unittest.TestCase):
     def setUp(self):
+        boot = patch.object(p, "boot_evidence", return_value=None)
+        self.boot = boot.start()
+        self.addCleanup(boot.stop)
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.base = Path(directory.name).resolve()
@@ -416,7 +419,11 @@ class TreeTests(unittest.TestCase):
                 patch.object(p, "security_status", return_value={}), \
                 patch.object(p, "recovery_checks", return_value=evidence), \
                 patch.object(p, "destination_info", return_value=(archive.stat().st_dev, "original", 1000000)) as info:
+            self.boot.side_effect = ["private-name", "different-identity"]
             result = p.phase1(*sources, verify=True, destination=archive)
+            self.boot.side_effect = None
+            self.assertIn("volume-owner-or-recovery-unconfirmed", result["blockers"])
+            self.assertFalse(result["bootRecovery"]["stableVolumeOwnerAndRecoveryMapping"])
             self.assertTrue(result["archiveComparisonPassed"], result)
             self.assertFalse(result["readyForSecurityChanges"])
             self.assertFalse(result["executionAuthorized"])
