@@ -11,7 +11,7 @@ DB = Path(
 class InventoryError(RuntimeError):
     pass
 
-def decode_archive(blob):
+def decode_archive(blob, *, max_nodes=16384):
     if blob is None:
         return None
 
@@ -20,17 +20,17 @@ def decode_archive(blob):
     if "$top" not in archive:
         return archive
 
-    return decode_keyed(archive)
+    return decode_keyed(archive, max_nodes=max_nodes)
 
 
-def decode_keyed(archive):
+def decode_keyed(archive, *, max_nodes=16384):
     if archive.get("$archiver") != "NSKeyedArchiver":
         raise InventoryError("Unsupported archive format")
 
     objects = archive["$objects"]
 
     # A shallow acyclic graph can still expand exponentially via shared UIDs.
-    remaining = 16384
+    remaining = max_nodes
 
     def resolve(value, depth=0, active=frozenset()):
         nonlocal remaining

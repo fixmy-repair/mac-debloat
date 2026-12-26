@@ -107,3 +107,8 @@ attestation and a physical Full Security boot remain open.
   IDs, volume replacement and ambiguous Time Machine selection. Confirm the
   actual external volume and configured Time Machine response formats when
   hardware is available. No external media was required for the fixtures.
+- Live preflight caught an atomic locker with 39,296 expanded archive nodes.
+  Keep the 16,384-node subscription bound and use a separate 262,144-node
+  atomic state bound. Added regression coverage for both limits. Both profiles
+  again checked 16 native contracts, 54 subscriptions and 21 usage collections.
+  Neither preflight authorized execution.

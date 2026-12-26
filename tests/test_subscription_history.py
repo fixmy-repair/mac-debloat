@@ -7,7 +7,8 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
-from inventory.uaf import InventoryError, decode_keyed
+from assets.atomic import SECURE_FIELDS, decode_state
+from inventory.uaf import InventoryError, decode_archive, decode_keyed
 from recovery import history as h
 from subscriptions import verified
 from test_verified import OWNER, TARGET, DATA, ROW, CONFIG
@@ -148,3 +149,21 @@ class HistoryTests(unittest.TestCase):
         items = ["$null"] + [[UID(i+1), UID(i+1)] for i in range(1, 21)] + ["leaf"]
         with self.assertRaisesRegex(InventoryError, "expansion"):
             decode_keyed({"$archiver": "NSKeyedArchiver", "$objects": items, "$top": {"root": UID(1)}})
+
+    def test_large_system_state_uses_separate_bounded_budget(self):
+        # Approximate the largest observed locker by repeating a 120-field entry.
+        entries = [UID(2)] * 320
+        objects = ["$null", {"autoAssetEntries": entries}, {str(i): "value" for i in range(120)}]
+        def encoded():
+            return plistlib.dumps({"$archiver": "NSKeyedArchiver", "$objects": objects,
+                                   "$top": {"root": UID(1)}}, fmt=plistlib.FMT_BINARY)
+
+        path = self.directory / "sample"
+        with self.assertRaisesRegex(InventoryError, "expansion"):
+            decode_archive(encoded())
+        path.write_bytes(plistlib.dumps({SECURE_FIELDS: {"state": encoded()}}))
+        self.assertEqual(len(decode_state(path, "state")[0]["autoAssetEntries"]), 320)
+        entries *= 8
+        path.write_bytes(plistlib.dumps({SECURE_FIELDS: {"state": encoded()}}))
+        with self.assertRaisesRegex(InventoryError, "expansion"):
+            decode_state(path, "state")
