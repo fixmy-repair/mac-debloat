@@ -283,7 +283,8 @@ class TreeTests(unittest.TestCase):
         sources = [self.tree, recovery]
         evidence = dict(databases=1, databaseChecksPassed=1, archives=1, reconstructed=1)
         tm = dict(destination="configured", sourceSelection={"checkout": "included", "recovery": "included"})
-        with patch.object(p, "time_machine", return_value=tm), patch.object(p, "git_check", return_value={}), \
+        with patch.object(p, "time_machine", return_value=tm), \
+                patch.object(p, "git_check", return_value={"objectCheckPassed": True}), \
                 patch.object(p, "security_status", return_value={}), \
                 patch.object(p, "recovery_checks", return_value=evidence), \
                 patch.object(p, "destination_info", return_value=(archive.stat().st_dev, "original", 1000000)) as info:

@@ -73,7 +73,7 @@ in the [transaction guide](docs/releases/v0.8.0-dev.md). The legacy
 
 The [backup rehearsal](docs/phase1.md) inventories both checkouts, ignored files,
 Git stashes and the recovery directory. It can compare an existing external
-copy without writing files. Security diagnostics use structured System
+copy and two separately restored checkouts without writing files. Security diagnostics use structured System
 Information boot policy data alongside SIP, authenticated root and the actual
 mounted snapshot. Unknown or conflicting evidence blocks validation.
 Use [compatibility comparisons](docs/releases/v0.8.0-dev.md#comparing-security-observations)

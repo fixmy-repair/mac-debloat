@@ -103,11 +103,13 @@ class CommandTests(unittest.TestCase):
     def test_phase1_is_always_observational(self):
         phase = Mock(return_value={"dryRun": True, "blockers": ["incomplete"]})
         code, result = self.invoke("phase1", "--verify", "--destination", "/Volumes/SSD/phase1",
-                                   phase1=phase)
+                                   "--restored-checkouts", "/private/sample", phase1=phase)
         self.assertEqual(code, 2)
         self.assertTrue(result["dryRun"])
         self.assertTrue(phase.call_args.kwargs["verify"])
-        for args in (("--verify",), ("--output", "report"), ("--apply",), ("--save", "backup")):
+        self.assertEqual(phase.call_args.kwargs["restored_checkouts"], Path("/private/sample"))
+        for args in (("--verify",), ("--output", "report"), ("--apply",), ("--save", "backup"),
+                     ("--restored-checkouts", "/private/sample")):
             with self.assertRaises(SystemExit):
                 self.invoke("phase1", *args, phase1=phase)
         phase.assert_called_once()

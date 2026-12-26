@@ -270,6 +270,8 @@ def main():
     rehearsal.add_argument("--destination", type=Path, help="Dedicated directory on an external encrypted APFS volume")
     rehearsal.add_argument("--deep", action="store_true", help="Hash source contents and metadata")
     rehearsal.add_argument("--verify", action="store_true", help="Compare an existing copy, implies --deep")
+    rehearsal.add_argument("--restored-checkouts", type=Path,
+                           help="Compare independently restored checkouts during --verify")
 
     cache = commands.add_parser("cachedelete", help="Estimate MobileAsset purgeable bytes only")
     cache.add_argument("--urgency", type=int, choices=range(1, 5), default=1)
@@ -348,8 +350,10 @@ def main():
     if args.command == "phase1":
         if args.verify and not args.destination:
             parser.error("--verify requires --destination")
+        if args.restored_checkouts and not args.verify:
+            parser.error("--restored-checkouts requires --verify")
         report = phase1(ROOT, Path.home() / ".mac-debloat", destination=args.destination,
-                        deep=args.deep, verify=args.verify)
+                        deep=args.deep, verify=args.verify, restored_checkouts=args.restored_checkouts)
         if current_build() != build:
             raise RuntimeError("Build changed during Phase 1")
         report.update(build=build, profile=args.profile)

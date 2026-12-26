@@ -134,3 +134,32 @@ copy leaves `readyForSecurityChanges` false. Before proceeding, independently
 confirm backup completeness, unlock the encrypted backup, test isolated file
 restores, verify recovery of other projects and personal data, and resolve all
 restricted evidence. See the [physical validation checklist](releases/v0.8.0-dev.md).
+
+## Compare an isolated restore of both checkouts
+
+After an independently authorized restore, use `--restored-checkouts` to
+compare the two restored repositories. This option requires `--verify`.
+It never copies data or executes Git or other programs from restored files.
+Keep the sample outside both live trees on a different volume from the
+archive. Use an absolute, canonical, ACL-free directory owned by the current
+user with mode 0700 and exactly the following two entries.
+
+| Restored directory | Content from the archive |
+| --- | --- |
+| `checkout` | `checkout`, including its hidden and ignored files |
+| `legacy` | `recovery/tools/mac-debloat`, including Git objects and stash history |
+
+Keep all three copies quiet. Replace both example paths.
+
+```sh
+./bin/mac-debloat phase1 --dry-run --verify \
+  --destination "/Volumes/Archive/Phase1" \
+  --restored-checkouts "$HOME/Phase1-Restore-Test"
+```
+
+The JSON separates source-to-archive and archive-to-sample differences.
+`restoredCheckouts.comparisonPassed` requires a complete archive comparison
+and both checkout matches. A matching sample cannot establish how the files
+were restored, whether another machine can unlock the disk or whether the
+other data is recoverable. The manual checks remain open. Physical validation
+is pending. Do not run copied tools to test them on the working Mac.

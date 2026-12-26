@@ -9,8 +9,9 @@ from pathlib import Path
 from inventory.security import observe, security_status
 from recovery.history import check_database, snapshot_names
 from recovery.backup_tree import scan_tree, differences
+from recovery.restore_sample import compare_restored, private_container
 from subscriptions.backup import MAX_RECORD
-from subscriptions.private import open_parent, read_private
+from subscriptions.private import read_private
 from subscriptions.verified import owned_inventory, verify_subscription
 
 DATA = Path("/System/Volumes/Data")
@@ -97,12 +98,10 @@ def destination_info(path, sources, verify):
         raise DestinationError("External physical APFS storage, encryption or ownership unconfirmed")
     identity = archive_volume(info, observe(DISKUTIL, "apfs", "list", "-plist", plist=True))
     if verify:
-        fd, _ = open_parent(path / "checkout")
-        try:
-            if os.fstat(fd).st_dev != device or set(os.listdir(fd)) != {"checkout", "recovery"}:
-                raise DestinationError("Expected only checkout and recovery directories")
-        finally:
-            os.close(fd)
+        container = private_container(path, {"checkout", "recovery"})
+        if container[0] != device:
+            raise DestinationError("Archive directory is on another volume")
+        identity = (*identity, container)
     elif (os.path.lexists(path) or info.get("WritableVolume") is not True
           or not os.access(path.parent, os.W_OK | os.X_OK)):
         raise DestinationError("Use a new destination on a writable volume")
@@ -192,13 +191,15 @@ def time_machine(sources):
     return {"destination": configured, "sourceSelection": included, "restoreTested": False}
 
 
-def phase1(root, recovery, *, destination=None, deep=False, verify=False):
+def phase1(root, recovery, *, destination=None, deep=False, verify=False, restored_checkouts=None):
     if os.getuid() == 0 or os.geteuid() != os.getuid():
         raise PermissionError("An ordinary desktop user is required")
     if root == recovery or root in recovery.parents or recovery in root.parents:
         raise ValueError("Use a checkout outside the recovery directory")
     if verify and destination is None:
         raise ValueError("Verification needs an existing destination")
+    if restored_checkouts is not None and not verify:
+        raise ValueError("Restored checkout comparison requires archive verification")
     deep = deep or verify
     sources = {"checkout": root, "recovery": recovery}
     blockers = []
@@ -232,6 +233,8 @@ def phase1(root, recovery, *, destination=None, deep=False, verify=False):
                 blockers.append(label + "-incomplete")
             repo = path if label == "checkout" else path / LEGACY
             item["git"] = git_check(repo)
+            if item["git"].get("objectCheckPassed") is not True:
+                blockers.append(label + "-git-unverified")
             if label == "recovery":
                 item["uaf"] = recovery_checks(root, path, tree["entries"])
                 checks = item["uaf"]
@@ -244,6 +247,9 @@ def phase1(root, recovery, *, destination=None, deep=False, verify=False):
     report["sourceScanComplete"] = (len(inventories) == len(sources)
                                     and not any(t["errors"] for t in inventories.values()))
     report["observedLogicalBytes"] = sum(t["summary"]["logicalBytes"] for t in inventories.values())
+    sample = None
+    if restored_checkouts is not None:
+        sample = report["restoredCheckouts"] = {"comparisonPassed": False, "restoreProvenanceVerified": False}
     if verify and device is not None:
         copies = {}
         for label, original in inventories.items():
@@ -268,6 +274,12 @@ def phase1(root, recovery, *, destination=None, deep=False, verify=False):
                         blockers.append("copy-subscription-evidence-mismatch")
             except errors:
                 blockers.append(label + "-verification-failed")
+        if sample is not None and len(copies) == len(sources) and all(
+                item.get("git", {}).get("objectCheckPassed") is True for item in report["sources"].values()):
+            try:
+                sample["comparisons"] = compare_restored(restored_checkouts, sources, destination, device, LEGACY)
+            except errors:
+                sample["inspectionFailed"] = True
         # Check both trees again after the last comparison to catch edits to an
         # earlier tree while a large recovery archive was being read.
         for label, copy in copies.items():
@@ -289,6 +301,14 @@ def phase1(root, recovery, *, destination=None, deep=False, verify=False):
         except errors:
             blockers.append("destination-recheck-failed")
         report["archiveComparisonPassed"] = verify and not blockers
+    if sample is not None:
+        comparisons = sample.get("comparisons", {})
+        sample["comparisonPassed"] = (
+            report["archiveComparisonPassed"] and set(comparisons) == {"checkout", "legacy"}
+            and all(pair["sourceToArchive"]["match"] and pair["archiveToSample"]["match"]
+                    for pair in comparisons.values()))
+        if not sample["comparisonPassed"]:
+            blockers.append("restored-checkouts-unverified")
     if report["timeMachine"]["destination"] != "configured":
         blockers.append("time-machine-destination-unconfirmed")
     if set(report["timeMachine"]["sourceSelection"].values()) != {"included"}:
