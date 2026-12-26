@@ -233,6 +233,34 @@ class TreeTests(unittest.TestCase):
         self.assertEqual(restored["entries"][Path("alias")], before["entries"][Path("alias")])
         self.assertEqual(before["stamps"], self.scan()["stamps"])
 
+    def test_single_archive_preserves_mixed_tree(self):
+        # Only exercise native tools on our own private, unprivileged fixtures.
+        subprocess.run(["/usr/bin/xattr", "-w", "com.fixmy.fixture", "123", self.file], check=True)
+        subprocess.run(["/bin/chmod", "+a", "everyone allow read", self.file], check=True)
+        self.file.chmod(0o444)
+        nested = self.tree / "fixture:folder"
+        nested.mkdir()
+        os.link(self.file, nested / "other")
+        link = nested / "alias"
+        link.symlink_to("absent")
+        for item in (self.file, link, nested, self.tree):
+            stamp = 1700000000123456789
+            os.utime(item, ns=(stamp, stamp), follow_symlinks=False)
+        before = self.scan()
+        self.assertEqual(before["summary"]["hardLinkGroups"], 1)
+        self.assertTrue(before["entries"][Path(self.file.name)]["acl"])
+        archive = self.base / "fixture.aar"
+        out = self.base / "isolated"
+        out.mkdir(mode=0o700)
+        subprocess.run(["/usr/bin/aa", "archive", "-D", self.tree, "-x", "-a", "raw",
+                        "-include-field", "sh2,flg,mtm,uid,gid,mod,acl,xat", "-o", archive],
+                       check=True, timeout=30)
+        subprocess.run(["/usr/bin/aa", "extract", "-i", archive, "-d", out, "-no-ignore-eperm"],
+                       check=True, timeout=30)
+        result = differences(before, scan_tree(out / self.tree.name, deep=True))
+        self.assertTrue(result["match"], result)
+        self.assertEqual(before["stamps"], self.scan()["stamps"])
+
     def test_identically_incomplete_evidence_cannot_match(self):
         for key in ("mode", "uid", "gid", "flags", "mtime", "acl", "attributes",
                     "size", "content", "linkCount", "firstLink"):

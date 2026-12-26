@@ -271,9 +271,9 @@ manifest stayed identical. No project code ran as root.
 Comparing the main copy plus the separately restored link records in memory
 left only the raw extended attribute suffix differences. Preserve both
 manifests, the link supplement and the isolated test evidence together. The
-main copy still contains the link differences. No complete combined restore
-has been performed. Test a fresh combined tree independently before relying
-on it. Keep the ordinary-user access failures and raw comparisons blocking.
+main copy still contains the link differences. At this point a complete
+combined restore was still pending. Keep the ordinary-user access failures
+and raw comparisons blocking.
 
 ### Historical locker reconciliation
 
@@ -293,3 +293,64 @@ contents and historical build hints cannot prove original ownership,
 compatibility or live daemon acceptance. External link review, complete
 combined recovery, independent boot verification and Secure validation
 remain open. Neither profile may use these results as execution authority.
+
+### Complete Apple Archive trial on 26B118
+
+Copied the active checkout at `42d42b9` and the legacy repository into the
+encrypted volume. Restored both into a disposable encrypted image, remounted
+read-only, and checked all 468 active and 942 legacy regular files. All
+observed metadata matched, including Git object modes and modification
+times. Verified the active branch reference and the legacy stash reference
+and reflog as data. Only the source repositories ran Git.
+
+Rechecked the historical source against its original manifest and captured
+the entire folder with Apple Archive. Used a new private directory and
+explicitly disabled ignoring permission errors during extraction. The
+original manifest was stable before and after the test.
+
+| Complete isolated restore | Evidence |
+| --- | --- |
+| Contents and structure | 19,138 entries, all 10,308 SHA-256 hashes, 87 hard-link groups and 133 symlinks matched |
+| Permissions and times | Owners, groups, modes, ACL digests, restricted flags and all modification times matched |
+| Compression | 111 regular files lost the compressed flag. All 6,244 originally compressed files had different compression-inclusive attribute digests. |
+| Other extended attributes | The two complete `mtree -D` reports matched exactly. Keep the default compression-inclusive comparison as well. |
+
+Synthetic tests in a disposable APFS image reproduced differences after
+recompression. A compression-preserving copy retained the original digest
+bodies across four tested compression algorithms. In the same fixture,
+restoring directory and link metadata into that new copy preserved both
+the timestamps and the original compression. Never apply a metadata
+overlay to a live path, the original archive or a previous test result.
+
+### Combined SSD-only test on 26B118
+
+Rechecked the two SSD inputs against the saved manifests. An initial path
+filter stopped on three literal colons before extraction. Tested that case
+with disposable files, then checked all 8,697 directory paths and 133 link
+paths and types against the original manifest, including normalization,
+collisions and link ancestors. A fresh private sample used the first SSD
+copy for file contents and the Apple Archive extraction for directory and
+link metadata. Both SSD input manifests matched again after the comparison.
+
+**Reject the combined sample.** Its file hashes, compression flags,
+attribute digest bodies, ACLs, owners, groups, modes, timestamps, hard-link
+groups and symlink records matched. Numeric attribute suffixes still
+differed on 5,889 files. More importantly, 9,209 regular files lost the
+restricted flag, including all 6,244 compressed files. The same-volume
+result differs from the cross-volume trial. The specific cause remains
+unconfirmed. Do not reapply flags on the live Mac or relax verification.
+
+Preserve the standalone Apple Archive, its isolated extraction, the
+compression-preserving copy, the supplemental links and all raw evidence.
+The standalone extraction retained the restricted flags but still differs
+in compression. Next compare a fresh restore across volume boundaries on an
+isolated system, with an intermediate scan before restoring any directory
+or link metadata. Check storage representation and security flags separately.
+Do not accept a union of successful fields from different trees.
+
+At `c278e16`, automatic macOS 26 and both manual macOS 15 runs passed
+202 Python tests, three eligibility tests, syntax checks and native ASan
+and UBSan fixtures. Two manual macOS 26 attempts failed to acquire a
+hosted runner. No test steps ran in those attempts. Local follow-up
+validation passed 211 Python tests, three eligibility tests, syntax
+checks, Apple Clang UBSan and Homebrew LLVM ASan plus UBSan fixtures.
