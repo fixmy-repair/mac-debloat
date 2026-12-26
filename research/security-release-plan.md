@@ -133,3 +133,8 @@ attestation and a physical Full Security boot remain open.
   a completed-backup timestamp. No archive files were added to the Time
   Machine volume. A completed backup, independent encrypted archive and
   isolated restores still require verification.
+- Bound fixture receipts to the exact persisted intent, operation, transaction
+  and build. Recheck the backup and journal before reporting a result or
+  crossing a simulated submission boundary. Tests cover replacement during
+  dry-run inspection, late edits, wrong receipts and recovery without replay.
+  No live transport or trusted daemon receipt source is installed.

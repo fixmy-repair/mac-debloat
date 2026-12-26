@@ -21,6 +21,7 @@ class Fixture:
 
     def __init__(self):
         self.calls = []
+        self.receipts = {}
 
     def owner(self):
         return OWNER
@@ -33,14 +34,17 @@ class Fixture:
                     security=NORMAL, authorized=self.allowed, liveRecoveryTested=True, build="26B118",
                     architecture="arm64", nativeContractVerified=True, independentBackupVerified=True)
 
-    def submit(self, transaction, operation, target, archive):
+    def submit(self, transaction, operation, target, archive, *, intent_digest):
         self.calls.append((operation, target, archive))
         self.present = operation == "restore"
+        self.receipts[transaction, operation] = dict(schemaVersion=1, transaction=transaction,
+                                                    operation=operation, build="26B118",
+                                                    intentSHA256=intent_digest, accepted=True)
         if self.timeout:
             raise TimeoutError()
 
-    def accepted(self, transaction, operation, binding):
-        return self.receipt
+    def receipt_for(self, transaction, operation):
+        return self.receipts.get((transaction, operation)) if self.receipt else None
 
 
 @unittest.skipIf(os.getuid() == 0, "ordinary user")
@@ -110,10 +114,61 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(len(self.backend.calls), 2)
 
     def test_postcondition_failure(self):
-        with patch.object(self.backend, "submit"):
+        submit = self.backend.submit
+        def inconsistent(*args, **kwargs):
+            submit(*args, **kwargs)
+            self.backend.present = True
+        with patch.object(self.backend, "submit", side_effect=inconsistent):
             with self.assertRaisesRegex(ValueError, "postcondition"):
                 self.step("withdraw")
         self.assertTrue(self.step("recover")["blockers"])
+
+    def test_receipt_must_match_exact_durable_intent(self):
+        self.backend.timeout = True
+        with self.assertRaises(TimeoutError):
+            self.step("withdraw")
+        receipt, = self.backend.receipts.values()
+        event = json.loads((self.path.parent / journal.FILES[1]).read_text())
+        self.assertEqual(receipt["intentSHA256"], event["sha256"])
+        for mismatch in (True, None, dict(receipt, operation="restore"), dict(receipt, build="other"),
+                         dict(receipt, transaction="other"), dict(receipt, accepted=1),
+                         dict(receipt, intentSHA256=journal.digest("other"))):
+            with patch.object(self.backend, "receipt_for", return_value=mismatch):
+                result = self.step("recover")
+            self.assertIn("missing-daemon-receipt", result["blockers"])
+            self.assertEqual(result["phase"], "withdrawing")
+        self.assertEqual(self.step("recover")["phase"], "withdrawn")
+        self.assertEqual(len(self.backend.calls), 1)
+
+    def test_stale_storage_cannot_yield_dry_run_result(self):
+        def replace(record):
+            self.path.unlink()
+            save_backup(self.path, encode_backup(*TARGET, OWNER, 0, b"new"), OWNER)
+            return dict(present=True, context=self.backend.context)
+        with patch.object(self.backend, "observe", side_effect=replace):
+            with self.assertRaisesRegex(ValueError, "Backup or journal changed"):
+                self.step("recover", dry=True)
+        self.assertFalse(self.backend.calls)
+
+    def test_changed_storage_during_final_authorization_stops_submission(self):
+        authorize = self.backend.authorize
+        def change(*args):
+            if (self.path.parent / journal.FILES[1]).exists():
+                (self.path.parent / "unexpected").touch()
+            return authorize(*args)
+        with patch.object(self.backend, "authorize", side_effect=change):
+            with self.assertRaisesRegex(ValueError, "Backup or journal changed"):
+                self.step("withdraw")
+        self.assertFalse(self.backend.calls)
+        (self.path.parent / "unexpected").unlink()
+        self.assertEqual(self.step("recover", dry=True)["phase"], "withdrawing")
+
+    def test_invalid_context_cannot_prepare(self):
+        for context in (True, None, "", "invalid", "g" * 64):
+            self.backend.context = context
+            with self.assertRaisesRegex(ValueError, "Incomplete observation"):
+                self.step("withdraw", dry=True, prepare=True)
+        self.assertEqual(list(self.path.parent.iterdir()), [self.path])
 
     def test_failed_intent_sync(self):
         self.step("withdraw", dry=True, prepare=True)

@@ -2,6 +2,7 @@
 import fcntl
 import hashlib
 import os
+import re
 import time
 import uuid
 from contextlib import contextmanager
@@ -79,6 +80,17 @@ def require_authorization(transport, transaction, operation, profile, binding):
         raise PermissionError("Incomplete security, operation or recovery evidence")
 
 
+def matching_receipt(transport, intent, operation):
+    """Fixture contract only. A boolean or an observation cannot identify a submission."""
+    if transport is None:
+        return False
+    transaction = intent["transaction"]
+    receipt = transport.receipt_for(transaction, operation)
+    expected = {"schemaVersion": 1, "transaction": transaction, "operation": operation,
+                "build": BUILD, "intentSHA256": intent["sha256"], "accepted": True}
+    return isinstance(receipt, dict) and canonical(receipt) == canonical(expected)
+
+
 def inspect(backup, target, profile, observer, operation="recover", *, prepare=False, transport=None):
     """Reconcile from disk on every invocation. Only fixtures supply a transport.
 
@@ -93,28 +105,36 @@ def inspect(backup, target, profile, observer, operation="recover", *, prepare=F
     with locked(backup) as (fd, count):
         owner = observer.owner()
         record = load_backup(backup, owner, *target)
+        original = digest(record)
         state = observer.observe(record)
-        binding = {"backup": digest(record), "context": state["context"]}
+        if (digest(record) != original or type(state["present"]) is not bool
+                or not isinstance(state["context"], str)
+                or not re.fullmatch("[0-9a-f]{64}", state["context"])):
+            raise ValueError("Incomplete observation")
+        binding = {"backup": original, "context": state["context"]}
         last = read_chain(backup, count, profile, binding)
         transaction = last["transaction"] if last else uuid.uuid4().hex
         phase = last["phase"] if last else "none"
         present = state["present"]
-        if type(present) is not bool or not state["context"]:
-            raise ValueError("Incomplete observation")
 
-        def recheck(expected):
+        def recheck_storage():
             current = load_backup(backup, observer.owner(), *target)
             if (digest(current) != binding["backup"]
                     or not os.path.samestat(os.fstat(fd), backup.parent.stat())
                     or set(os.listdir(fd)) != {backup.name, *FILES[:count]}
                     or read_chain(backup, count, profile, binding) != last):
                 raise ValueError("Backup or journal changed")
+            return current
+
+        def recheck(expected):
+            current = recheck_storage()
             live = observer.observe(current)
             if live["present"] is not expected or live["context"] != binding["context"]:
                 raise ValueError("Unconfirmed live postcondition or collateral change")
 
         def append():
             nonlocal count, last, phase
+            recheck_storage()
             item = event(count, transaction, profile, binding, last, time.time_ns())
             path = backup.parent / FILES[count]
             publish(path, item, LIMIT)
@@ -128,7 +148,7 @@ def inspect(backup, target, profile, observer, operation="recover", *, prepare=F
         if pending:
             if operation != "recover" or present != (pending == "restore"):
                 blockers.append("unresolved-submission")
-            elif transport is None or transport.accepted(transaction, pending, binding) is not True:
+            elif not matching_receipt(transport, last, pending):
                 blockers.append("missing-daemon-receipt")
             else:
                 recheck(present)
@@ -155,14 +175,18 @@ def inspect(backup, target, profile, observer, operation="recover", *, prepare=F
             append()  # durable intent before crossing the process boundary
             recheck(present)
             require_authorization(transport, transaction, operation, profile, binding)
+            recheck_storage()
             archive = validate_backup(record, owner) if operation == "restore" else None
-            transport.submit(transaction, operation, target, archive)
-            if transport.accepted(transaction, operation, binding) is not True:
+            transport.submit(transaction, operation, target, archive, intent_digest=last["sha256"])
+            if not matching_receipt(transport, last, operation):
                 raise ValueError("Unknown daemon outcome")
             recheck(not present)
             present = not present
             append()
 
+        # The advisory directory lock cannot prevent an unrelated writer.
+        # Reject stale observations even for read-only recovery and blocked paths.
+        recheck_storage()
         guidance = {
             "none": "verify-backup", "prepared": "no-submission-recorded",
             "withdrawing": "verify-withdrawal-receipt", "withdrawn": "review-restoration",
