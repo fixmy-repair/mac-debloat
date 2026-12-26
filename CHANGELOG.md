@@ -18,6 +18,9 @@
 - Check historical locker links against saved configurations and sibling
   files without resolving them against the live system. Test an isolated
   symlink archive round trip with nanosecond timestamps.
+- Verify stored compression data in deep scans. Report recompression,
+  compression flag loss and restricted flag loss separately. Document the
+  isolated cross-volume restore and read-only remount.
 
 ## 0.6.1-dev
 

@@ -354,3 +354,61 @@ and UBSan fixtures. Two manual macOS 26 attempts failed to acquire a
 hosted runner. No test steps ran in those attempts. Local follow-up
 validation passed 211 Python tests, three eligibility tests, syntax
 checks, Apple Clang UBSan and Homebrew LLVM ASan plus UBSan fixtures.
+
+### Cross-volume restore on 26B118
+
+After pushing `493a5cc`, unlocked the encrypted SSD archive and mounted it
+read-only. Both historical input trees matched the previously recorded
+manifests. The destination was a fresh encrypted APFS disk image on internal
+storage, mounted with ownership enabled and `nodev,noexec,nosuid,nobrowse`.
+The test used Apple tools with local administrator authentication. No project
+code ran as root. No system security or original file settings changed.
+
+Validated the set of 8,697 directories and 133 links from the standalone
+extraction against the original manifest. Copied the compression-preserving
+tree across volumes using `ditto` with compression, ACL, resource fork and
+extended attribute preservation. Scanned the intermediate result before
+using Apple Archive to restore only the verified directories and links in
+the isolated tree. Permission errors were fatal. Scanned again, then detached
+and remounted the image read-only for a third scan.
+
+| Field | Before directory and link pass | After pass | Read-only remount |
+| --- | ---: | ---: | ---: |
+| Paths present, none extra | 19,138 | 19,138 | 19,138 |
+| Regular file SHA-256 matches | 10,308 | 10,308 | 10,308 |
+| Hard-link groups preserved | 87 | 87 | 87 |
+| Compressed files | 6,244 | 6,244 | 6,244 |
+| Restricted flags retained | 17,553 | 17,556 | 17,556 |
+| Symlink records matching all fields | 0 | 133 | 133 |
+| Modification time differences | 133 | 0 | 0 |
+| Extended attribute digest changes | 0 | 0 | 0 |
+| Numeric stream ID differences | 5,889 | 5,889 | 5,889 |
+
+All three intermediate flag differences were on links. The final and
+remounted manifests were byte-identical. Ownership, modes, ACLs and
+non-compression attribute checks matched. Both SSD input manifests matched
+again after the trial. Removed the disposable image and relocked the archive.
+
+All 5,889 changed numeric suffixes occurred on compressed files. Apple's
+[`mtree` writer](https://github.com/apple-oss-distributions/file_cmds/blob/main/mtree/create.c#L393-L400)
+records an attribute digest and a separate stream identifier. Its
+[ordinary comparison](https://github.com/apple-oss-distributions/file_cmds/blob/main/mtree/compare.c#L581-L599)
+checks the digest. In a separate cross-volume resource fork fixture the
+installed tool returned 0 for identical bytes with different IDs and 2
+after a same-length byte change. Retain the ID differences in the record.
+They do not indicate changed attribute content in this trial.
+
+**The final tree preserved both compression and restricted flags.** The
+same-volume sample remains rejected. This trial used a disposable volume
+on the same reduced-security Mac. It does not prove the cause of the
+same-volume loss, a full-security restore, live daemon acceptance or
+bootability. Repeat on a sealed installation and check other projects and
+personal data independently. Keep both backup inputs and the historical
+link review requirement.
+
+Deep Phase 1 scans now hash the compression header and stream stored
+resource fork bytes separately from logical contents. The ordinary-user
+scan read all 6,244 compression records among 9,540 accessible files.
+Two permission errors still block the complete scan. Tests cover equal
+logical data with different compression, missing evidence, short or changed
+forks and separate stream IDs. No automatic recovery authorization was added.

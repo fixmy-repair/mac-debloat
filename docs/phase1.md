@@ -117,8 +117,9 @@ APFS before and after the scan. Use an ordinary APFS volume with no special
 role. Backup and system roles, mounted snapshots, locked volumes and ongoing
 encryption changes are rejected. Identifiers stay out of the report.
 It also rejects internal paths, symlinks and existing destinations in plan mode.
-If macOS cannot confirm these properties, leave the gate closed. The SSD path
-has only been exercised with fixtures pending hardware validation.
+If macOS cannot confirm these properties, leave the gate closed. Physical
+planning on the encrypted SSD passed the destination checks. A full
+ordinary-user verification remains blocked by restricted source directories.
 
 The Time Machine check expects unique destination IDs and an exact response
 for each source path. Unrecognized output remains unknown. Confirm the actual
@@ -181,6 +182,8 @@ apply to comparisons between the archive and an isolated restore.
 | --- | --- |
 | `matchedFileContents` | Regular file paths with the same size and SHA-256 on both sides. Each hard-linked path counts separately. |
 | `restrictedFlagsLost` | Entries where the original had the Darwin restricted flag and the copy did not. |
+| `compressionFlagsLost` | Paired regular files that lost the Darwin compressed flag. |
+| `matchedCompressionRecords` | Paired compressed files with matching stored compression headers and resource fork data. |
 | `filesGainingWritePermission` | Regular files with any new owner, group or other write bit. This does not measure effective access through ACLs. |
 | `maxMtimeDeltaNs` | Largest absolute modification time difference in nanoseconds among paired entries. Even one nanosecond blocks a match. |
 
@@ -188,6 +191,13 @@ These counts cover paired entries only. Check `missing`, `unexpected` and
 `differences` even when both scans completed. An unreadable subtree makes
 `complete` and `match` false. Missing required evidence in a scan record
 fails verification. Identical readable content cannot clear a metadata failure.
+
+The source inventory counts `compressedFiles`. Deep mode also reports
+`hashedCompressionRecords`. It reads compression metadata from the same
+open file descriptor as the logical bytes and streams large resource forks
+in bounded chunks. Recompression can change `differences.compression` even
+if the same logical data and compressed flag survive. A missing header,
+unknown storage layout, failed read or unexpected length blocks verification.
 
 Git runs only against the source repositories. Their complete copies, including
 `.git`, are compared as data. Copied UAF artifacts must match readable
@@ -273,3 +283,30 @@ them. They contain private names and identifiers. Do not publish them.
 4. Keep raw mismatches visible. A successful link-only test cannot certify
    a complete combined restore. Do not infer that another installation
    can reproduce the result under full protections.
+
+### Cross-volume recovery rehearsal
+
+The [physical cross-volume test](../research/security-release-plan.md#cross-volume-restore-on-26b118)
+used two previously verified backup trees as inputs. The compression-preserving
+copy supplied the files. A separate Apple Archive extraction supplied the
+original directory and symlink metadata. Keep both until an alternative has
+passed all the same checks. The earlier same-volume sample failed.
+
+1. Unlock the archive and verify a read-only mount with ownership enabled.
+   Match both input manifests to the original evidence. Check that the
+   empty, private destination is on a different encrypted APFS volume with
+   ownership enabled and execution, devices and set-ID behavior disabled.
+2. Validate the directory and link metadata against the original manifest.
+   Reject unexpected types, missing paths, traversal, normalization or case
+   collisions and paths below links. Preserve absolute link text as data.
+3. Copy into the new destination with compression preservation. Compare the
+   entire intermediate tree. Stop on unexplained differences. Restore only
+   the validated directory and link metadata within the new isolated copy.
+4. Compare one complete result, then repeat after a read-only remount.
+   Recheck both inputs. Keep raw observations, including changed stream IDs.
+   Verify attribute digests independently of those IDs. Never drop changed
+   attributes, security flags or timestamps to make a comparison pass.
+
+The CLI performs comparisons only. The separately authorized physical
+procedure grants no runtime privileges and does not certify live UAF
+restoration, an external boot path or full-security compatibility.

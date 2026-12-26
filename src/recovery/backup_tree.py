@@ -8,6 +8,7 @@ import stat
 from collections import Counter
 from pathlib import Path
 
+from recovery.compression import compression_digest
 from recovery.darwin_xattr import LIBC
 from recovery.fingerprint import file_identity
 from recovery.metadata import extended_attributes
@@ -85,7 +86,8 @@ def scan_tree(root, *, deep, device=None):
     links = {}
     errors = Counter()
     counts = dict(files=0, directories=0, symlinks=0, symlinksRequiringReview=0,
-                  hardLinkGroups=0, logicalBytes=0, allocatedBytes=0, hashedFiles=0)
+                  hardLinkGroups=0, logicalBytes=0, allocatedBytes=0, hashedFiles=0,
+                  compressedFiles=0, hashedCompressionRecords=0)
 
     def visit(parent, name, relative):
         before = os.stat(name, dir_fd=parent, follow_symlinks=False)
@@ -123,6 +125,8 @@ def scan_tree(root, *, deep, device=None):
                         errors["unsafeOrUnreadable"] += 1
             elif stat.S_ISREG(mode):
                 counts["files"] += 1
+                if before.st_flags & stat.UF_COMPRESSED:
+                    counts["compressedFiles"] += 1
                 counts["logicalBytes"] += before.st_size
                 key = before.st_dev, before.st_ino
                 if key not in links:
@@ -131,6 +135,9 @@ def scan_tree(root, *, deep, device=None):
                              firstLink=links.setdefault(key, relative))
                 if deep:
                     entry["content"] = file_digest(fd, before.st_size)
+                    if before.st_flags & stat.UF_COMPRESSED:
+                        entry["compression"] = compression_digest(fd, before.st_size)
+                        counts["hashedCompressionRecords"] += 1
                     counts["hashedFiles"] += 1
             else:
                 counts["symlinks"] += 1
@@ -174,6 +181,10 @@ def require_deep_entry(entry):
             raise ValueError("Incomplete extended attribute evidence")
     if stat.S_ISREG(entry["mode"]):
         fields.update(("content", "size", "linkCount", "firstLink"))
+        if entry["flags"] & stat.UF_COMPRESSED:
+            fields.add("compression")
+            if not isinstance(entry.get("compression"), bytes) or len(entry["compression"]) != 32:
+                raise ValueError("Missing compression evidence")
         if (not isinstance(entry.get("content"), bytes) or len(entry["content"]) != 32
                 or type(entry.get("size")) is not int or entry["size"] < 0
                 or type(entry.get("linkCount")) is not int or entry["linkCount"] < 1
@@ -206,6 +217,7 @@ def differences(source, copy):
     # Content counts cover only readable pairs. They never override an error,
     # a metadata change or an incomplete set of paths.
     matched_files = lost_restrictions = gained_write = max_time_delta = 0
+    lost_compression = matched_compression = 0
     for name in left.keys() & right.keys():
         before, after = left[name], right[name]
         for key in before.keys() | after.keys():
@@ -215,12 +227,18 @@ def differences(source, copy):
             lost_restrictions += 1
         max_time_delta = max(max_time_delta, abs(before["mtime"] - after["mtime"]))
         if stat.S_ISREG(before["mode"]) and stat.S_ISREG(after["mode"]):
+            if "compression" in before:
+                if "compression" not in after:
+                    lost_compression += 1
+                elif before["compression"] == after["compression"]:
+                    matched_compression += 1
             if (after["mode"] & ~before["mode"]) & 0o222:
                 gained_write += 1
             if before["size"] == after["size"] and before["content"] == after["content"]:
                 matched_files += 1
     return {"missing": len(left.keys() - right.keys()), "unexpected": len(right.keys() - left.keys()),
             "matchedFileContents": matched_files, "restrictedFlagsLost": lost_restrictions,
+            "compressionFlagsLost": lost_compression, "matchedCompressionRecords": matched_compression,
             "filesGainingWritePermission": gained_write, "maxMtimeDeltaNs": max_time_delta,
             "differences": dict(changed), "complete": not source["errors"] and not copy["errors"],
             "match": not changed and left.keys() == right.keys() and not source["errors"] and not copy["errors"]}
