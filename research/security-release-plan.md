@@ -35,7 +35,8 @@ Release gate: secure profile must pass its full acceptance suite independently. 
 
 See the [operation matrix and recovery procedure](../docs/releases/v0.8.0-dev.md).
 Open checklist items include partial implementations that still need physical
-validation. The current CLI cannot verify Full Security or positive AMFI status.
+validation. The CLI can read the configured boot policy. Positive AMFI
+attestation and a physical Full Security boot remain open.
 
 ## Implementation log
 
@@ -83,3 +84,15 @@ validation. The current CLI cannot verify Full Security or positive AMFI status.
   tests started. Move automatic fixtures to macOS 26 arm64 and allow manual
   retries on macOS 15 arm64 or Intel. Keep the same test steps and sanitizer
   requirements on each image. Hosted runs do not change the supported build.
+
+- Added the unprivileged structured System Information probe. The development
+  Mac reports Permissive Security, disabled kernel CTRR and boot argument
+  filtering, and permission for all kernel extensions. SIP and signed system
+  volume policy agree with the disabled settings. The actual seal is broken.
+- Implemented [Phase 1 rehearsal](../docs/phase1.md). The local deep scan
+  hashed 9,540 accessible files in the recovery tree, found the older stash,
+  passed both source Git checks and four historical database checks, and
+  reconstructed one subscription. Two restricted directories remain unreadable.
+  No Time Machine destination or independent external copy was verified.
+  External comparison has fixture coverage only. Physical SSD validation,
+  backup unlock and isolated restores remain outstanding.

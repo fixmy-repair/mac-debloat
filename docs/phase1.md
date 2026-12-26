@@ -1,0 +1,94 @@
+# Phase 1 backup rehearsal
+
+Run from the development checkout outside `~/.mac-debloat`, as the logged-in
+desktop user on arm64 build 26B118. The local `bin/uaf-inventory` built by
+`build-native.sh` is needed for native archive verification. The rehearsal
+never builds or runs software from an external copy.
+
+## Before the SSD arrives
+
+```sh
+./bin/mac-debloat compatibility
+./bin/mac-debloat phase1 --dry-run
+./bin/mac-debloat phase1 --dry-run --deep
+```
+
+Every Phase 1 invocation is read-only, including verification. The command
+prints JSON to standard output. It has no save, output, mount, copy, restore,
+permission-change or security-change option. An exit code of 2 is expected
+while manual recovery checks remain. No result authorizes a reboot or policy
+change.
+
+The two sources have fixed names in the report and in a future archive.
+
+| Directory | Content to preserve |
+| --- | --- |
+| `checkout` | Entire current repository, including Git objects, references, reflogs, working files and ignored files |
+| `recovery` | Entire `~/.mac-debloat` directory, including the older repository under `tools/mac-debloat`, its stash, legacy code, reports, historical applications, service records, assets, UAF databases and subscription archives |
+
+The command checks both source repositories with Git, counts stash entries,
+inspects Time Machine configuration and source exclusions, and checks the
+historical UAF database structure and account association. Only standalone
+database copies in timestamped UAF directories are eligible. A sidecar,
+unexpected schema or ownership mismatch blocks the check. Files ending in
+`.uaf.json` are independently reconstructed and compared to a current uniquely
+owned subscription. Missing binaries, an absent live row or a failed comparison
+leave evidence incomplete. A successful check cannot prove daemon restoration.
+
+The normal scan inventories entries. Deep mode reads file contents and
+metadata and can take a while. A partial scan reports only observed bytes.
+Allow space for unreadable entries, metadata and future growth. Do not infer
+whole-Mac backup requirements from this number. Time Machine source inclusion
+does not establish that an item has been backed up.
+
+## With a mounted SSD
+
+Use a dedicated encrypted APFS volume with ownership enabled for the
+development archive. Keep Time Machine on its own backup volume. Two volumes
+on a single SSD still share a hardware failure risk. Use a separate physical
+copy where possible. Preserve personal data and other projects through a
+separately verified whole-Mac backup.
+
+For planning, supply a **new** leaf under an existing canonical parent.
+Replace the example volume and directory names.
+
+```sh
+./bin/mac-debloat phase1 --dry-run --destination "/Volumes/Archive/Phase1"
+```
+
+The command checks mount identity, external physical backing, APFS encryption
+evidence, ownership handling, writability and available space. It rejects
+internal paths, aliases through symlinks and existing destinations in plan mode.
+If macOS cannot confirm these properties, leave the gate closed. The SSD path
+has only been exercised with fixtures pending hardware validation.
+
+## Verify an independently created copy
+
+After a separately authorized backup, the archive directory must be private,
+owned by the current user, mode 0700, ACL-free and contain exactly `checkout`
+and `recovery`. Preserve the source trees' own metadata below that directory.
+Keep the working copies quiet while the comparison runs.
+
+```sh
+./bin/mac-debloat phase1 --dry-run --verify --destination "/Volumes/Archive/Phase1"
+```
+
+Verification includes deep inspection. It checks relative names, object types,
+SHA-256 contents, ownership, modes, flags, modification times, ACLs, extended
+attributes including resource forks, link counts, hard-link relationships within
+each tree and symbolic link targets. It does not traverse symbolic links.
+Nested mounts, inaccessible items and special files block a complete match.
+A second pass checks for observed changes. This is not an atomic snapshot.
+The report exposes aggregate differences without file names or per-file hashes.
+
+Git runs only against the source repositories. Their complete copies, including
+`.git`, are compared as data. Copied UAF artifacts must match readable
+originals before independent inspection. The two restricted historical folders
+require separate authorized preservation and verification. Never change their
+ownership or run this checkout with sudo to clear the warnings.
+
+`archiveComparisonPassed` covers only the two inspected trees. Even a matching
+copy leaves `readyForSecurityChanges` false. Before proceeding, independently
+confirm backup completeness, unlock the encrypted backup, test isolated file
+restores, verify recovery of other projects and personal data, and resolve all
+restricted evidence. See the [physical validation checklist](releases/v0.8.0-dev.md).

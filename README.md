@@ -51,6 +51,8 @@ Only the compatibility report is available on unreviewed builds or architectures
 
     ./bin/mac-debloat --help
     ./bin/mac-debloat compatibility
+    ./bin/mac-debloat phase1 --dry-run
+    ./bin/mac-debloat phase1 --dry-run --deep
     ./bin/mac-debloat preflight
     ./bin/mac-debloat baseline
     ./bin/mac-debloat validate-policy
@@ -65,6 +67,14 @@ framework checks. Use `backup --help` and `verify-backup --help` for single
 subscription backups. Use `withdraw`, `recover` and `restore` only as described
 in the [transaction guide](docs/releases/v0.8.0-dev.md). The legacy
 `restore-plan` command inspects historical asset mappings separately.
+
+### Phase 1 recovery preparation
+
+The [backup rehearsal](docs/phase1.md) inventories both checkouts, ignored files,
+Git stashes and the recovery directory. It can compare an existing external
+copy without writing files. Security diagnostics use structured System
+Information boot policy data alongside SIP, authenticated root and the actual
+mounted snapshot. Unknown or conflicting evidence blocks validation.
 
 ### Subscription analysis
 
